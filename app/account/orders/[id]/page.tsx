@@ -20,11 +20,17 @@ import {
   CreditCard,
   ExternalLink,
   Copy,
-  Check
+  Check,
+  Eye
 } from 'lucide-react'
 import Image from 'next/image'
 import { toast } from 'sonner'
 import { ConfirmModal } from '@/components/admin/confirm-modal'
+import {
+  CustomTshirtThumbnail,
+  CustomTshirtPreviewModal,
+  type PreviewLayerItem,
+} from '@/components/tshirts/custom-design-preview'
 
 const STATUS_MAP: Record<string, { label: string, icon: any, color: string, bg: string }> = {
   PENDING: { label: 'Pending', icon: Clock, color: 'text-yellow-500', bg: 'bg-yellow-500/10' },
@@ -44,6 +50,13 @@ export default function OrderDetailsPage() {
   const [copied, setCopied] = useState(false)
   const [showCancelConfirm, setShowCancelConfirm] = useState(false)
   const [isCancelling, setIsCancelling] = useState(false)
+  const [previewSnapshot, setPreviewSnapshot] = useState<{
+    title: string
+    subtitle?: string
+    frontImage?: string
+    backImage?: string
+    layers: PreviewLayerItem[]
+  } | null>(null)
 
   const copyId = () => {
     if (!order) return
@@ -165,25 +178,78 @@ export default function OrderDetailsPage() {
                 Shipment Contents
               </h2>
               <div className="space-y-4">
-                {order.items.map((item: any) => (
+                {order.items.map((item: any) => {
+                  const snap = item.configurationSnapshot
+                  const snapData = snap?.snapshotData as any
+                  const snapLayers: PreviewLayerItem[] = snap
+                    ? (snapData?.layers || []).map((layer: any) => ({
+                        label: layer.design?.title || layer.addon?.name || layer.customUpload?.originalFilename || layer.layerType,
+                        side: layer.side,
+                        placementKey: layer.placementKey,
+                        thumbnailUrl: layer.design?.previewUrl || layer.addon?.previewUrl || layer.customUpload?.previewUrl,
+                        previewUrl: layer.design?.previewUrl || layer.addon?.previewUrl || layer.customUpload?.previewUrl,
+                        normX: layer.normX !== undefined ? Number(layer.normX) : undefined,
+                        normY: layer.normY !== undefined ? Number(layer.normY) : undefined,
+                        normWidth: layer.normWidth !== undefined ? Number(layer.normWidth) : undefined,
+                        normHeight: layer.normHeight !== undefined ? Number(layer.normHeight) : undefined,
+                        rotationDeg: layer.rotationDeg !== undefined ? Number(layer.rotationDeg) : 0,
+                        physicalInches:
+                          layer.physicalWidthInches && layer.physicalHeightInches
+                            ? `${layer.physicalWidthInches}×${layer.physicalHeightInches}"`
+                            : undefined,
+                      }))
+                    : []
+                  const snapFront = snapData?.previews?.frontPreviewUrl || item.product?.imageUrl
+                  const snapBack = snapData?.previews?.backPreviewUrl
+                  const openSnapPreview = () =>
+                    snap &&
+                    setPreviewSnapshot({
+                      title: snap.productTitle || item.product?.title || 'Custom T-Shirt',
+                      subtitle: `${snap.colorName} · ${snap.sizeName}`,
+                      frontImage: snapFront,
+                      backImage: snapBack,
+                      layers: snapLayers,
+                    })
+
+                  return (
                   <div key={item.id} className="flex gap-6 p-6 bg-muted/30 border border-border group hover:border-foreground/20 transition-colors">
-                    <div className="relative w-24 h-24 bg-white border border-black/5 shrink-0 p-4">
-                      <Image 
-                        src={item.product?.imageUrl || '/placeholder.jpg'} 
-                        alt={item.product?.title || 'Product'} 
-                        fill 
-                        className="object-contain" 
+                    {snap ? (
+                      <CustomTshirtThumbnail
+                        frontImage={snapFront}
+                        backImage={snapBack}
+                        layers={snapLayers}
+                        alt={item.product?.title || 'Custom T-Shirt'}
+                        onClick={openSnapPreview}
+                        className="w-24"
                       />
-                    </div>
+                    ) : (
+                      <div className="relative w-24 h-24 bg-white border border-black/5 shrink-0 p-4">
+                        <Image 
+                          src={item.product?.imageUrl || '/placeholder.jpg'} 
+                          alt={item.product?.title || 'Product'} 
+                          fill 
+                          className="object-contain" 
+                        />
+                      </div>
+                    )}
                     <div className="flex-1 flex flex-col justify-between py-1">
                       <div>
                         <h3 className="text-sm font-black uppercase tracking-tight text-foreground">{item.product?.title}</h3>
                         <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-widest">Qty: {item.quantity}</p>
-                        {item.configurationSnapshot && (
+                        {snap && (
                           <div className="mt-3 space-y-1.5 border-t border-border/60 pt-2">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                              {item.configurationSnapshot.colorName} · {item.configurationSnapshot.sizeName}
-                            </p>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                                {snap.colorName} · {snap.sizeName}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={openSnapPreview}
+                                className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-primary hover:underline"
+                              >
+                                <Eye size={12} /> View Front &amp; Back Design
+                              </button>
+                            </div>
                             <div className="flex flex-wrap gap-1.5">
                               {(item.configurationSnapshot.snapshotData?.layers || []).map((layer: any, idx: number) => (
                                 <div key={idx} className="text-[9px] px-2 py-1 bg-background border border-border rounded text-muted-foreground flex items-center gap-2">
@@ -194,22 +260,24 @@ export default function OrderDetailsPage() {
                                     <button
                                       type="button"
                                       onClick={async () => {
-                                        const token = localStorage.getItem('accessToken')
-                                        const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api'
-                                        const res = await fetch(`${baseUrl}/admin/builder/uploads/${layer.customUpload.id}/production`, {
-                                          headers: token ? { Authorization: `Bearer ${token}` } : {},
-                                        })
-                                        if (!res.ok) {
-                                          toast.error('Failed to download production file')
-                                          return
+                                        try {
+                                          const res = await api.get<any>(
+                                            `/admin/builder/uploads/${layer.customUpload.id}/production?mode=url`
+                                          )
+                                          const dlUrl = res?.data?.downloadUrl
+                                          if (!dlUrl) {
+                                            toast.error('Production download URL unavailable')
+                                            return
+                                          }
+                                          const a = document.createElement('a')
+                                          a.href = dlUrl
+                                          a.target = '_blank'
+                                          a.rel = 'noopener noreferrer'
+                                          a.download = res?.data?.filename || layer.customUpload.originalFilename || 'production-artwork.png'
+                                          a.click()
+                                        } catch (err: any) {
+                                          toast.error(err?.message || 'Failed to download production file')
                                         }
-                                        const blob = await res.blob()
-                                        const url = URL.createObjectURL(blob)
-                                        const a = document.createElement('a')
-                                        a.href = url
-                                        a.download = layer.customUpload.originalFilename || 'production-artwork.png'
-                                        a.click()
-                                        URL.revokeObjectURL(url)
                                       }}
                                       className="text-primary font-bold underline"
                                     >
@@ -268,14 +336,26 @@ export default function OrderDetailsPage() {
                       </div>
                       <p className="text-sm font-bold font-mono">₹{parseFloat(item.price).toLocaleString('en-IN')}</p>
                     </div>
-                    <Link 
-                      href={`/shop`}
-                      className="self-center p-3 hover:bg-muted rounded-full transition-colors text-muted-foreground/30 hover:text-primary"
-                    >
-                      <ChevronRight size={16} className="text-muted-foreground/30 group-hover:text-primary group-hover:translate-x-1 transition-all" />
-                    </Link>
+                    {snap ? (
+                      <button
+                        type="button"
+                        onClick={openSnapPreview}
+                        aria-label="Preview custom design"
+                        className="self-center p-3 hover:bg-muted rounded-full transition-colors text-muted-foreground/30 hover:text-primary"
+                      >
+                        <Eye size={16} className="text-primary" />
+                      </button>
+                    ) : (
+                      <Link 
+                        href={`/shop`}
+                        className="self-center p-3 hover:bg-muted rounded-full transition-colors text-muted-foreground/30 hover:text-primary"
+                      >
+                        <ChevronRight size={16} className="text-muted-foreground/30 group-hover:text-primary group-hover:translate-x-1 transition-all" />
+                      </Link>
+                    )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
 
@@ -393,6 +473,16 @@ export default function OrderDetailsPage() {
         cancelText="Keep Order"
         isDestructive={true}
         subtitle="Request Cancellation"
+      />
+
+      <CustomTshirtPreviewModal
+        open={Boolean(previewSnapshot)}
+        onOpenChange={(open) => !open && setPreviewSnapshot(null)}
+        title={previewSnapshot?.title || 'Ordered Custom Design'}
+        subtitle={previewSnapshot?.subtitle}
+        frontImage={previewSnapshot?.frontImage}
+        backImage={previewSnapshot?.backImage}
+        layers={previewSnapshot?.layers || []}
       />
     </div>
   )

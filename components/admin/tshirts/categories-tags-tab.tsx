@@ -231,10 +231,32 @@ export function AdminCategoriesTagsTab({
       </div>
 
       {/* Tags */}
-      <div className="lg:col-span-5 bg-card border border-border rounded-xl p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <Tag size={16} className="text-primary" />
-          <h2 className="text-xs font-black uppercase tracking-widest">Design Tags</h2>
+      <div className="lg:col-span-5 bg-card border border-border rounded-xl p-5 space-y-4 font-[var(--font-body)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Tag size={16} className="text-primary" />
+            <h2 className="text-xs font-bold uppercase tracking-wider">Design Tags</h2>
+          </div>
+          {tags.some((t) => (t._count?.designs || 0) === 0 || /test\d*|all\d+/i.test(t.name) || t.name.length > 24) && (
+            <button
+              type="button"
+              onClick={async () => {
+                const junk = tags.filter(
+                  (t) =>
+                    (t._count?.designs || 0) === 0 ||
+                    /^(test\d*|all\d+)$/i.test(t.name.trim()) ||
+                    t.name.length > 24
+                )
+                if (!window.confirm(`Delete ${junk.length} unused/test tag(s)?`)) return
+                await Promise.all(junk.map((t) => api.delete(`/admin/builder/tags/${t.id}`)))
+                toast.success(`Cleaned ${junk.length} tag(s)`)
+                onRefresh()
+              }}
+              className="px-2.5 py-1 rounded border border-destructive/40 text-destructive hover:bg-destructive/10 text-[11px] font-semibold"
+            >
+              Clean Unused / Test Tags
+            </button>
+          )}
         </div>
 
         <form onSubmit={handleCreateTag} className="flex gap-2">

@@ -4,18 +4,16 @@ import { useState, useEffect, useCallback } from 'react'
 import { AdminLayout } from '@/components/admin/layout'
 import { api } from '@/lib/api-client'
 import { toast } from 'sonner'
-import { Loader2, Shirt, Palette, FolderTree, Sparkles, Sliders, Image as ImageIcon } from 'lucide-react'
-import { AdminTshirtProductsTab } from '@/components/admin/tshirts/products-tab'
-import { AdminColorsSizesTab } from '@/components/admin/tshirts/colors-sizes-tab'
-import { AdminCategoriesTagsTab } from '@/components/admin/tshirts/categories-tags-tab'
+import { Loader2, Shirt, FolderTree, Sliders, Image as ImageIcon } from 'lucide-react'
 import { AdminDesignsTab } from '@/components/admin/tshirts/designs-tab'
-import { AdminAddonsTab } from '@/components/admin/tshirts/addons-tab'
-import { AdminRulesZonesTab } from '@/components/admin/tshirts/rules-zones-tab'
+import { AdminCategoriesTagsTab } from '@/components/admin/tshirts/categories-tags-tab'
+import { AdminCatalogSetupTab } from '@/components/admin/tshirts/catalog-setup-tab'
+import { AdminAddonsPricingTab } from '@/components/admin/tshirts/addons-pricing-tab'
 
-type TabKey = 'products' | 'colors-sizes' | 'categories' | 'designs' | 'addons' | 'rules'
+type TabKey = 'designs' | 'categories' | 'tshirts' | 'pricing'
 
 export default function AdminTshirtsPage() {
-  const [tab, setTab] = useState<TabKey>('products')
+  const [tab, setTab] = useState<TabKey>('designs')
   const [loading, setLoading] = useState(true)
   const [products, setProducts] = useState<any[]>([])
   const [colors, setColors] = useState<any[]>([])
@@ -61,27 +59,25 @@ export default function AdminTshirtsPage() {
   }, [fetchAll])
 
   const tabs: { key: TabKey; label: string; icon: any }[] = [
-    { key: 'products', label: 'Garments & Mockups', icon: Shirt },
-    { key: 'colors-sizes', label: 'Colors & Sizes', icon: Palette },
+    { key: 'designs', label: 'Designs', icon: ImageIcon },
     { key: 'categories', label: 'Categories & Tags', icon: FolderTree },
-    { key: 'designs', label: 'Designs & Bulk', icon: ImageIcon },
-    { key: 'addons', label: 'Add-ons & Rules', icon: Sparkles },
-    { key: 'rules', label: 'Zones & Settings', icon: Sliders },
+    { key: 'tshirts', label: 'T-Shirts, Colors & Stock', icon: Shirt },
+    { key: 'pricing', label: 'Add-Ons & Pricing', icon: Sliders },
   ]
 
   return (
     <AdminLayout>
-      <div className="space-y-6 pb-20">
-        <div className="border-b border-border pb-5">
-          <h1 className="text-3xl font-black uppercase tracking-widest text-foreground">
-            T-Shirt Builder Studio
+      <div className="space-y-6 pb-20 font-[var(--font-body)]">
+        <div className="border-b border-border pb-4">
+          <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-foreground font-sans">
+            Custom T-Shirts Admin
           </h1>
-          <p className="text-xs text-muted-foreground uppercase tracking-[0.2em] mt-1">
-            Manage garments, mockups, colors, sizes, print zones, designs, add-ons & pricing rules
+          <p className="text-xs text-muted-foreground mt-1">
+            Upload designs, organize collections, manage stock &amp; colors, and configure add-on pricing.
           </p>
         </div>
 
-        {/* Navigation Tabs */}
+        {/* Simplified 4-Tab Navigation */}
         <div className="flex flex-wrap gap-2">
           {tabs.map((t) => {
             const Icon = t.icon
@@ -91,9 +87,9 @@ export default function AdminTshirtsPage() {
                 key={t.key}
                 type="button"
                 onClick={() => setTab(t.key)}
-                className={`px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 border transition-all ${
+                className={`px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 border transition-all ${
                   active
-                    ? 'bg-primary text-primary-foreground border-primary'
+                    ? 'bg-primary text-primary-foreground border-primary shadow-sm'
                     : 'bg-card text-muted-foreground border-border hover:text-foreground'
                 }`}
               >
@@ -106,27 +102,11 @@ export default function AdminTshirtsPage() {
 
         {loading ? (
           <div className="py-20 flex flex-col items-center justify-center gap-3">
-            <Loader2 size={32} className="animate-spin text-primary" />
-            <span className="text-xs uppercase tracking-widest text-muted-foreground">
-              Loading builder configuration...
-            </span>
+            <Loader2 size={28} className="animate-spin text-primary" />
+            <span className="text-xs text-muted-foreground">Loading T-shirt catalog...</span>
           </div>
         ) : (
           <div>
-            {tab === 'products' && (
-              <AdminTshirtProductsTab
-                products={products}
-                colors={colors}
-                sizes={sizes}
-                onRefresh={fetchAll}
-              />
-            )}
-            {tab === 'colors-sizes' && (
-              <AdminColorsSizesTab colors={colors} sizes={sizes} onRefresh={fetchAll} />
-            )}
-            {tab === 'categories' && (
-              <AdminCategoriesTagsTab categories={categories} tags={tags} onRefresh={fetchAll} />
-            )}
             {tab === 'designs' && (
               <AdminDesignsTab
                 designs={designs}
@@ -137,19 +117,20 @@ export default function AdminTshirtsPage() {
                 onRefresh={fetchAll}
               />
             )}
-            {tab === 'addons' && (
-              <AdminAddonsTab
-                addons={addons}
-                categories={categories}
+            {tab === 'categories' && (
+              <AdminCategoriesTagsTab categories={categories} tags={tags} onRefresh={fetchAll} />
+            )}
+            {tab === 'tshirts' && (
+              <AdminCatalogSetupTab
                 products={products}
                 colors={colors}
                 sizes={sizes}
-                printZones={printZones}
                 onRefresh={fetchAll}
               />
             )}
-            {tab === 'rules' && (
-              <AdminRulesZonesTab
+            {tab === 'pricing' && (
+              <AdminAddonsPricingTab
+                addons={addons}
                 configs={configs}
                 printZones={printZones}
                 products={products}

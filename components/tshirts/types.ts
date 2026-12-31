@@ -203,6 +203,7 @@ export interface CanvasLayer {
   aspectRatio?: number
   price?: number
   warnings?: UploadWarning[]
+  originalFilename?: string
 }
 
 export interface QuoteResult {

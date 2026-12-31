@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { Search, ChevronRight, Tag as TagIcon, Loader2 } from 'lucide-react'
+import { Search, ChevronRight, Tag as TagIcon } from 'lucide-react'
 import { DesignCard } from './design-card'
 import type { BuilderDesign, DesignCategoryNode, DesignTag } from './types'
 
@@ -17,6 +17,7 @@ interface DesignBrowserProps {
   searchQuery: string
   sortBy: string
   appliedDesignIds: Set<number>
+  activeSide: 'FRONT' | 'BACK'
   onSelectCategory: (slug: string | null) => void
   onSelectTag: (slug: string | null) => void
   onSearchChange: (q: string) => void
@@ -59,6 +60,7 @@ export function DesignBrowser({
   searchQuery,
   sortBy,
   appliedDesignIds,
+  activeSide,
   onSelectCategory,
   onSelectTag,
   onSearchChange,
@@ -85,21 +87,36 @@ export function DesignBrowser({
     return breadcrumbPath[breadcrumbPath.length - 1].children || []
   }, [breadcrumbPath])
 
+  // Clean tags strictly (no test strings or giant unbroken tokens)
+  const cleanTags = useMemo(
+    () =>
+      tags
+        .filter((t) => t.name && t.name.length <= 24 && !/^(test\d*|all\d+)$/i.test(t.name.trim()))
+        .slice(0, 14),
+    [tags]
+  )
+
   return (
-    <section className="space-y-5 pt-4 border-t border-border/60">
+    <section
+      id="artwork-library"
+      className="space-y-5 pt-6 border-t border-border/60 font-[var(--font-body)] scroll-mt-24"
+    >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-primary">
-            Artwork Library
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">
+            Artwork Library · Applying to {activeSide}
           </p>
-          <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-foreground">
+          <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-foreground font-sans">
             Choose Your Design
           </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            All library artworks included in the base print price (₹899 1-side · ₹999 2-side).
+          </p>
         </div>
 
         {/* Search + Sort */}
         <div className="flex flex-col sm:flex-row gap-2 sm:w-auto w-full">
-          <div className="relative sm:w-64">
+          <div className="relative sm:w-56">
             <Search
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
@@ -117,7 +134,7 @@ export function DesignBrowser({
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value)}
             aria-label="Sort designs"
-            className="px-3 py-2.5 bg-card border border-border text-xs font-bold uppercase tracking-wider focus:outline-none focus:border-primary"
+            className="px-3 py-2.5 bg-card border border-border text-xs font-semibold focus:outline-none focus:border-primary"
           >
             {SORT_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -129,12 +146,12 @@ export function DesignBrowser({
       </div>
 
       {/* Category Strip */}
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
           <button
             type="button"
             onClick={() => onSelectCategory(null)}
-            className={`px-4 py-2 text-[11px] font-black uppercase tracking-[0.15em] shrink-0 border transition-all ${
+            className={`px-3.5 py-2 text-xs font-bold uppercase tracking-wider shrink-0 border transition-all ${
               !selectedCategorySlug
                 ? 'bg-primary text-primary-foreground border-primary'
                 : 'bg-card text-foreground border-border hover:border-primary/50'
@@ -149,7 +166,7 @@ export function DesignBrowser({
                 key={cat.id}
                 type="button"
                 onClick={() => onSelectCategory(cat.slug)}
-                className={`px-4 py-2 text-[11px] font-black uppercase tracking-[0.15em] shrink-0 border transition-all ${
+                className={`px-3.5 py-2 text-xs font-bold uppercase tracking-wider shrink-0 border transition-all ${
                   isActiveBranch
                     ? 'bg-primary text-primary-foreground border-primary'
                     : 'bg-card text-foreground border-border hover:border-primary/50'
@@ -165,11 +182,11 @@ export function DesignBrowser({
         {breadcrumbPath.length > 0 && currentLevelChildren.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {breadcrumbPath.map((node) => (
-              <span key={node.id} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <span key={node.id} className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <button
                   type="button"
                   onClick={() => onSelectCategory(node.slug)}
-                  className="font-bold text-primary uppercase"
+                  className="font-semibold text-primary"
                 >
                   {node.name}
                 </button>
@@ -181,7 +198,7 @@ export function DesignBrowser({
                 key={sub.id}
                 type="button"
                 onClick={() => onSelectCategory(sub.slug)}
-                className="px-3 py-1 bg-muted/50 hover:bg-primary/15 border border-border text-[11px] font-bold uppercase tracking-wider"
+                className="px-3 py-1 bg-muted/50 hover:bg-primary/15 border border-border text-xs font-medium"
               >
                 {sub.name}
               </button>
@@ -189,20 +206,29 @@ export function DesignBrowser({
           </div>
         )}
 
-        {/* Tags */}
-        {tags.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
+        {/* Scoped Tags */}
+        {cleanTags.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pr-2 scrollbar-hide">
             <TagIcon size={12} className="text-muted-foreground shrink-0" />
-            {tags.slice(0, 16).map((tag) => {
+            {selectedTagSlug && (
+              <button
+                type="button"
+                onClick={() => onSelectTag(null)}
+                className="px-2.5 py-1 text-[11px] font-semibold shrink-0 border border-primary/40 bg-primary/10 text-primary"
+              >
+                All Tags ×
+              </button>
+            )}
+            {cleanTags.map((tag) => {
               const active = selectedTagSlug === tag.slug
               return (
                 <button
                   key={tag.id}
                   type="button"
                   onClick={() => onSelectTag(active ? null : tag.slug)}
-                  className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider shrink-0 border transition-colors ${
+                  className={`px-2.5 py-1 text-[11px] font-medium shrink-0 max-w-[140px] truncate border transition-colors ${
                     active
-                      ? 'bg-primary/15 border-primary text-primary'
+                      ? 'bg-primary/15 border-primary text-primary font-semibold'
                       : 'bg-card border-border text-muted-foreground hover:text-foreground'
                   }`}
                 >
@@ -214,22 +240,44 @@ export function DesignBrowser({
         )}
       </div>
 
-      {/* Design Cards Grid */}
+      {/* Design Cards Grid (Skeleton while fetching — never flashes empty state mid-load!) */}
       {loadingDesigns ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 size={28} className="animate-spin text-primary" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div key={idx} className="border border-border/60 bg-card overflow-hidden animate-pulse">
+              <div className="aspect-square bg-muted/50" />
+              <div className="p-3 space-y-2">
+                <div className="h-3 bg-muted rounded w-3/4" />
+                <div className="h-3 bg-muted rounded w-1/2" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : designs.length === 0 ? (
-        <div className="bg-card border border-border p-10 text-center space-y-2">
-          <p className="text-sm font-bold uppercase tracking-wider text-foreground">
-            No designs match your filters
+        <div className="bg-card border border-border p-10 text-center space-y-3">
+          <p className="text-sm font-bold text-foreground">
+            No designs match your current filter
           </p>
           <p className="text-xs text-muted-foreground">
-            Try another category or clear your search.
+            Try switching categories, clearing tags, or resetting your search.
           </p>
+          {(selectedCategorySlug || selectedTagSlug || searchQuery) && (
+            <button
+              type="button"
+              onClick={() => {
+                onSelectCategory(null)
+                onSelectTag(null)
+                setLocalSearch('')
+                onSearchChange('')
+              }}
+              className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {designs.map((design) => (
             <DesignCard
               key={design.id}
@@ -241,24 +289,24 @@ export function DesignBrowser({
         </div>
       )}
 
-      {totalPages > 1 && (
+      {!loadingDesigns && designs.length > 0 && totalPages > 1 && (
         <div className="flex items-center justify-center gap-3 pt-2">
           <button
             type="button"
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
-            className="px-4 py-2 border border-border text-xs font-bold uppercase tracking-wider disabled:opacity-40"
+            className="px-4 py-2 border border-border text-xs font-semibold disabled:opacity-40 hover:border-primary/60"
           >
-            Prev
+            Previous
           </button>
           <span className="text-xs font-mono text-muted-foreground">
-            {page} / {totalPages}
+            Page {page} / {totalPages}
           </span>
           <button
             type="button"
             disabled={page >= totalPages}
             onClick={() => onPageChange(page + 1)}
-            className="px-4 py-2 border border-border text-xs font-bold uppercase tracking-wider disabled:opacity-40"
+            className="px-4 py-2 border border-border text-xs font-semibold disabled:opacity-40 hover:border-primary/60"
           >
             Next
           </button>

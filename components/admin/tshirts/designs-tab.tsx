@@ -9,7 +9,6 @@ import {
   Flame,
   Star,
   Award,
-  RefreshCw,
   CheckSquare,
   Square,
   FileSpreadsheet,
@@ -18,6 +17,7 @@ import {
   FolderInput,
   Search,
   Save,
+  Sparkles,
 } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
@@ -48,6 +48,10 @@ export function AdminDesignsTab({
   const bulkFilesRef = useRef<HTMLInputElement>(null)
   const editArtworkRef = useRef<HTMLInputElement>(null)
 
+  // Modal triggers
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [bulkOpen, setBulkOpen] = useState(false)
+
   // Create form
   const [title, setTitle] = useState('')
   const [extraPrice, setExtraPrice] = useState('0')
@@ -56,7 +60,7 @@ export function AdminDesignsTab({
   const [tagsInput, setTagsInput] = useState('')
   const [allowedSides, setAllowedSides] = useState<string[]>(['FRONT', 'BACK'])
   const [isTrending, setIsTrending] = useState(false)
-  const [isFeatured, setIsFeatured] = useState(false)
+  const [isNewArrival, setIsNewArrival] = useState(true)
   const [artworkFile, setArtworkFile] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -64,21 +68,17 @@ export function AdminDesignsTab({
   const [filterCategoryId, setFilterCategoryId] = useState<string>('ALL')
   const [filterSearch, setFilterSearch] = useState('')
 
-  // Multi-select Batch Organizer (Move / Add Category / Tag / Flags)
+  // Multi-select Batch Organizer
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [moveCategoryId, setMoveCategoryId] = useState<string>('')
-  const [addCategoryId, setAddCategoryId] = useState<string>('')
   const [batchTags, setBatchTags] = useState('')
-  const [batchTrending, setBatchTrending] = useState<string>('')
   const [batchRunning, setBatchRunning] = useState(false)
 
-  // Edit single design modal (Full CRUD + Move Category)
+  // Edit single design modal
   const [editingDesign, setEditingDesign] = useState<any | null>(null)
   const [editTitle, setEditTitle] = useState('')
-  const [editDescription, setEditDescription] = useState('')
   const [editPricingMode, setEditPricingMode] = useState('INCLUDED')
   const [editExtraPrice, setEditExtraPrice] = useState('0')
-  const [editPriority, setEditPriority] = useState('0')
   const [editCatIds, setEditCatIds] = useState<number[]>([])
   const [editTagsInput, setEditTagsInput] = useState('')
   const [editSides, setEditSides] = useState<string[]>(['FRONT', 'BACK'])
@@ -120,10 +120,8 @@ export function AdminDesignsTab({
   const openEditDesign = (d: any) => {
     setEditingDesign(d)
     setEditTitle(d.title || '')
-    setEditDescription(d.description || '')
     setEditPricingMode(d.pricingMode || 'INCLUDED')
     setEditExtraPrice(String(d.extraPrice ?? 0))
-    setEditPriority(String(d.manualPriority ?? 0))
     setEditCatIds((d.categories || []).map((c: any) => c.categoryId ?? c.category?.id).filter(Boolean))
     setEditTagsInput((d.tags || []).map((t: any) => t.tag?.name).filter(Boolean).join(', '))
     setEditSides(d.compatibility?.allowedSides || ['FRONT', 'BACK'])
@@ -139,10 +137,8 @@ export function AdminDesignsTab({
     if (!editingDesign) return
     const fd = new FormData()
     fd.append('title', editTitle.trim())
-    fd.append('description', editDescription)
     fd.append('pricingMode', editPricingMode)
     fd.append('extraPrice', editPricingMode === 'FIXED' ? editExtraPrice : '0')
-    fd.append('manualPriority', editPriority)
     fd.append('categoryIds', JSON.stringify(editCatIds))
     fd.append(
       'tags',
@@ -184,6 +180,18 @@ export function AdminDesignsTab({
     }
   }
 
+  const handleQuickToggleFlag = async (designId: number, flag: string, currentVal: boolean) => {
+    try {
+      await api.post('/admin/builder/designs/batch-update', {
+        designIds: [designId],
+        [flag]: !currentVal,
+      })
+      await onRefresh()
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update flag')
+    }
+  }
+
   const handleDeleteDesign = async (d: any) => {
     if (!window.confirm(`Delete "${d.title}"? If ordered before, it will be safely archived.`)) return
     try {
@@ -203,7 +211,7 @@ export function AdminDesignsTab({
   const handleCreateDesign = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!artworkFile) {
-      toast.error('Please select an artwork image file')
+      toast.error('Please select a PNG or JPG artwork file')
       return
     }
     const fd = new FormData()
@@ -222,7 +230,7 @@ export function AdminDesignsTab({
       )
     )
     fd.append('isTrending', String(isTrending))
-    fd.append('isFeatured', String(isFeatured))
+    fd.append('isNewArrival', String(isNewArrival))
     fd.append(
       'compatibility',
       JSON.stringify({
@@ -244,6 +252,7 @@ export function AdminDesignsTab({
       setTagsInput('')
       setArtworkFile(null)
       if (artworkRef.current) artworkRef.current.value = ''
+      setUploadOpen(false)
       await onRefresh()
     } catch (err: any) {
       toast.error(err.message || 'Failed to upload design')
@@ -252,35 +261,49 @@ export function AdminDesignsTab({
     }
   }
 
-  const handleBatchApply = async () => {
+  const handleBatchMove = async () => {
     if (selectedIds.size === 0) return
+    if (!moveCategoryId && !batchTags.trim()) {
+      toast.info('Pick a destination category or add tags first')
+      return
+    }
     setBatchRunning(true)
     try {
       await api.post('/admin/builder/designs/batch-update', {
         designIds: Array.from(selectedIds),
         replaceCategoryIds: moveCategoryId ? [Number(moveCategoryId)] : undefined,
-        addCategoryIds: !moveCategoryId && addCategoryId ? [Number(addCategoryId)] : undefined,
         addTags: batchTags
           ? batchTags
               .split(/[,#]+/)
               .map((s) => s.trim())
               .filter(Boolean)
           : undefined,
-        isTrending: batchTrending === '' ? undefined : batchTrending === 'true',
       })
-      toast.success(
-        moveCategoryId
-          ? `Moved ${selectedIds.size} design(s) to new category`
-          : `Updated ${selectedIds.size} design(s)`
-      )
+      toast.success(`Updated ${selectedIds.size} design(s)`)
       setSelectedIds(new Set())
       setMoveCategoryId('')
-      setAddCategoryId('')
       setBatchTags('')
-      setBatchTrending('')
       await onRefresh()
     } catch (err: any) {
       toast.error(err.message || 'Batch update failed')
+    } finally {
+      setBatchRunning(false)
+    }
+  }
+
+  const handleBatchDelete = async () => {
+    if (selectedIds.size === 0) return
+    if (!window.confirm(`Delete or archive ${selectedIds.size} selected design(s)?`)) return
+    setBatchRunning(true)
+    try {
+      await Promise.all(
+        Array.from(selectedIds).map((id) => api.delete(`/admin/builder/designs/${id}`))
+      )
+      toast.success(`Removed ${selectedIds.size} design(s)`)
+      setSelectedIds(new Set())
+      await onRefresh()
+    } catch (err: any) {
+      toast.error(err.message || 'Some designs could not be removed')
     } finally {
       setBatchRunning(false)
     }
@@ -312,422 +335,481 @@ export function AdminDesignsTab({
     setBulkUploading(true)
     try {
       const res = await api.upload<any>('/admin/builder/designs/bulk-csv', fd)
-      const created = (res.data || []).filter((r: any) => r.status === 'created').length
-      const updated = (res.data || []).filter((r: any) => r.status === 'updated').length
-      const failed = (res.data || []).filter((r: any) => r.status === 'failed').length
-      toast.success(`CSV Import: ${created} created, ${updated} updated, ${failed} failed`)
+      toast.success(`Imported ${res.data?.importedCount || 0} designs cleanly!`)
       setBulkFiles([])
+      if (bulkFilesRef.current) bulkFilesRef.current.value = ''
+      setBulkOpen(false)
       await onRefresh()
     } catch (err: any) {
-      toast.error(err.message || 'CSV bulk upload failed')
+      toast.error(err.message || 'Bulk CSV import failed')
     } finally {
       setBulkUploading(false)
     }
   }
 
+  const toggleSelected = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const selectAllVisible = () => {
+    if (selectedIds.size === filteredDesigns.length && filteredDesigns.length > 0) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(filteredDesigns.map((d) => d.id)))
+    }
+  }
+
   return (
-    <div className="space-y-8">
-      {/* Single Design Upload */}
-      <form onSubmit={handleCreateDesign} className="bg-card border border-border rounded-xl p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-black uppercase tracking-widest">Upload New Design</h2>
-          <button
-            type="button"
-            onClick={async () => {
-              await api.post('/admin/builder/rankings/recompute', {})
-              toast.success('Trending & Best Seller rankings recomputed!')
-              onRefresh()
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-[10px] font-bold uppercase hover:border-primary"
-          >
-            <RefreshCw size={12} /> Recompute Rankings
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <input
-            required
-            placeholder="Design Title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="sm:col-span-2 px-3 py-2 rounded-lg bg-background border border-border text-xs"
-          />
-          <select
-            value={pricingMode}
-            onChange={(e) => setPricingMode(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-background border border-border text-xs"
-          >
-            <option value="INCLUDED">Included in Base (₹899/₹999)</option>
-            <option value="FIXED">Extra Price (+₹)</option>
-            <option value="FREE">Free</option>
-          </select>
-          <input
-            type="number"
-            disabled={pricingMode !== 'FIXED'}
-            value={extraPrice}
-            onChange={(e) => setExtraPrice(e.target.value)}
-            placeholder="Extra Price (₹)"
-            className="px-3 py-2 rounded-lg bg-background border border-border text-xs disabled:opacity-40"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase text-muted-foreground">Categories (Multi-select)</p>
-            <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 border border-border rounded-lg bg-background">
-              {categories.filter((c) => !c.isArchived).map((c) => {
-                const active = selectedCatIds.includes(c.id)
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() =>
-                      setSelectedCatIds((prev) =>
-                        active ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                      )
-                    }
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                    }`}
-                  >
-                    {c.name}
-                  </button>
-                )
-              })}
-            </div>
+    <div className="space-y-5 font-[var(--font-body)]">
+      {/* Top Action & Filter Bar */}
+      <div className="bg-card border border-border rounded-xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-foreground">
+              Design Library ({filteredDesigns.length} of {designs.length})
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Tip: Upload transparent PNG cutouts for crisp printing on White, Lavender &amp; Yellow tees.
+            </p>
           </div>
 
-          <div className="space-y-2">
-            <input
-              placeholder="Tags (comma separated: anime, naruto, dark)"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-background border border-border text-xs"
-            />
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={isTrending} onChange={(e) => setIsTrending(e.target.checked)} />
-                Trending
-              </label>
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={isFeatured} onChange={(e) => setIsFeatured(e.target.checked)} />
-                Featured
-              </label>
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allowedSides.includes('FRONT')}
-                  onChange={(e) =>
-                    setAllowedSides((prev) =>
-                      e.target.checked ? [...prev, 'FRONT'] : prev.filter((s) => s !== 'FRONT')
-                    )
-                  }
-                />
-                Front
-              </label>
-              <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={allowedSides.includes('BACK')}
-                  onChange={(e) =>
-                    setAllowedSides((prev) =>
-                      e.target.checked ? [...prev, 'BACK'] : prev.filter((s) => s !== 'BACK')
-                    )
-                  }
-                />
-                Back
-              </label>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkOpen(true)}
+              className="px-3.5 py-2 rounded-lg border border-border bg-background hover:border-primary text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <FileSpreadsheet size={14} /> Bulk Import
+            </button>
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 shadow-sm hover:opacity-90"
+            >
+              <Plus size={15} /> Upload Design
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            ref={artworkRef}
-            type="file"
-            accept="image/png,image/jpeg"
-            onChange={(e) => setArtworkFile(e.target.files?.[0] || null)}
-            className="text-xs"
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="px-5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-black uppercase inline-flex items-center gap-1.5"
-          >
-            {submitting ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-            Upload Design
-          </button>
-        </div>
-      </form>
+        {/* Search + Category Pills */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-border/50">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setFilterCategoryId('ALL')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 border transition-colors ${
+                filterCategoryId === 'ALL'
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-background text-muted-foreground border-border hover:text-foreground'
+              }`}
+            >
+              All ({designs.length})
+            </button>
+            {categories
+              .filter((c) => !c.isArchived)
+              .map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setFilterCategoryId(String(c.id))}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 border transition-colors ${
+                    filterCategoryId === String(c.id)
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-background text-muted-foreground border-border hover:text-foreground'
+                  }`}
+                >
+                  {c.name}
+                </button>
+              ))}
+            <button
+              type="button"
+              onClick={() => setFilterCategoryId('UNCATEGORIZED')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 border transition-colors ${
+                filterCategoryId === 'UNCATEGORIZED'
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-background text-muted-foreground border-border hover:text-foreground'
+              }`}
+            >
+              Uncategorized
+            </button>
+          </div>
 
-      {/* CSV + Artwork Filename Mapping Bulk Importer */}
-      <div className="bg-card border border-border rounded-xl p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <FileSpreadsheet size={16} className="text-primary" />
-          <h3 className="text-xs font-black uppercase tracking-widest">
-            Bulk CSV Import + Artwork Mapping
-          </h3>
-        </div>
-        <p className="text-[11px] text-muted-foreground">
-          Paste CSV rows matching your Desktop Design filenames (e.g. from <code>designs-manifest.csv</code>) and select the corresponding PNG/JPG files.
-        </p>
-        <textarea
-          rows={3}
-          value={csvText}
-          onChange={(e) => setCsvText(e.target.value)}
-          className="w-full p-3 rounded-lg bg-background border border-border font-mono text-[11px]"
-        />
-        <div className="flex flex-wrap items-center gap-3">
-          <input
-            ref={bulkFilesRef}
-            type="file"
-            multiple
-            accept="image/png,image/jpeg"
-            onChange={(e) => setBulkFiles(Array.from(e.target.files || []))}
-            className="text-xs"
-          />
-          <button
-            type="button"
-            disabled={bulkUploading}
-            onClick={handleBulkCsvUpload}
-            className="px-4 py-2 rounded-lg border border-primary text-primary text-xs font-bold uppercase inline-flex items-center gap-1.5"
-          >
-            {bulkUploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-            Run Bulk Import ({bulkFiles.length} files)
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative w-56">
+              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={filterSearch}
+                onChange={(e) => setFilterSearch(e.target.value)}
+                placeholder="Search title or #tag..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-background border border-border text-xs"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={selectAllVisible}
+              className="px-3 py-1.5 rounded-lg border border-border bg-background hover:border-primary text-xs font-semibold"
+            >
+              {selectedIds.size === filteredDesigns.length && filteredDesigns.length > 0
+                ? 'Clear'
+                : 'Select All'}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Admin Library Filter Bar */}
-      <div className="bg-card border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative min-w-[200px] flex-1 max-w-xs">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input
-              value={filterSearch}
-              onChange={(e) => setFilterSearch(e.target.value)}
-              placeholder="Filter designs by title, code, tag..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-background border border-border text-xs"
-            />
-          </div>
-          <select
-            value={filterCategoryId}
-            onChange={(e) => setFilterCategoryId(e.target.value)}
-            className="px-3 py-1.5 rounded-lg bg-background border border-border text-xs font-semibold"
-          >
-            <option value="ALL">All Categories ({designs.length})</option>
-            <option value="UNCATEGORIZED">Uncategorized</option>
-            {categories.map((c) => (
-              <option key={c.id} value={String(c.id)}>
-                {c.name} ({c._count?.designs ?? 0})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (selectedIds.size === filteredDesigns.length && filteredDesigns.length > 0) {
-                setSelectedIds(new Set())
-              } else {
-                setSelectedIds(new Set(filteredDesigns.map((d) => d.id)))
-              }
-            }}
-            className="px-3 py-1.5 rounded-lg border border-border text-xs font-bold"
-          >
-            {selectedIds.size === filteredDesigns.length && filteredDesigns.length > 0
-              ? 'Deselect All'
-              : `Select Visible (${filteredDesigns.length})`}
-          </button>
-        </div>
-      </div>
-
-      {/* Multi-Select Batch Move Category / Tagging Toolbar */}
+      {/* Contextual Batch Bar (Visible ONLY when 1+ designs checked!) */}
       {selectedIds.size > 0 && (
-        <div className="sticky top-20 z-20 bg-card border-2 border-primary rounded-xl p-4 shadow-xl flex flex-wrap items-center gap-3">
-          <span className="text-xs font-black uppercase text-primary">
-            {selectedIds.size} Selected
+        <div className="sticky top-4 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-card border-2 border-primary shadow-xl text-xs">
+          <span className="font-bold text-primary">
+            {selectedIds.size} design{selectedIds.size > 1 ? 's' : ''} selected
           </span>
-          <div className="flex items-center gap-1.5">
-            <FolderInput size={14} className="text-primary" />
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={moveCategoryId}
-              onChange={(e) => {
-                setMoveCategoryId(e.target.value)
-                if (e.target.value) setAddCategoryId('')
-              }}
-              className="px-3 py-1.5 rounded bg-background border border-border text-xs font-semibold"
+              onChange={(e) => setMoveCategoryId(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
             >
-              <option value="">Move To Category (replaces current)...</option>
-              {categories.filter((c) => !c.isArchived).map((c) => (
-                <option key={c.id} value={c.id}>
-                  Move → {c.name}
-                </option>
-              ))}
+              <option value="">Move to category...</option>
+              {categories
+                .filter((c) => !c.isArchived)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
             </select>
+            <input
+              placeholder="Add #tags (optional)"
+              value={batchTags}
+              onChange={(e) => setBatchTags(e.target.value)}
+              className="w-36 px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+            />
+            <button
+              type="button"
+              disabled={batchRunning}
+              onClick={handleBatchMove}
+              className="px-3.5 py-1.5 rounded-lg bg-primary text-primary-foreground font-bold inline-flex items-center gap-1"
+            >
+              <FolderInput size={13} /> Apply Move
+            </button>
+            <button
+              type="button"
+              disabled={batchRunning}
+              onClick={handleBatchDelete}
+              className="px-3 py-1.5 rounded-lg border border-destructive/40 text-destructive hover:bg-destructive/10 font-semibold inline-flex items-center gap-1"
+            >
+              <Trash2 size={13} /> Delete
+            </button>
           </div>
-          <select
-            value={addCategoryId}
-            disabled={Boolean(moveCategoryId)}
-            onChange={(e) => setAddCategoryId(e.target.value)}
-            className="px-3 py-1.5 rounded bg-background border border-border text-xs disabled:opacity-40"
-          >
-            <option value="">Or Also Add To Category...</option>
-            {categories.filter((c) => !c.isArchived).map((c) => (
-              <option key={c.id} value={c.id}>
-                + {c.name}
-              </option>
-            ))}
-          </select>
-          <input
-            placeholder="Add tags (comma separated)"
-            value={batchTags}
-            onChange={(e) => setBatchTags(e.target.value)}
-            className="px-3 py-1.5 rounded bg-background border border-border text-xs"
-          />
-          <select
-            value={batchTrending}
-            onChange={(e) => setBatchTrending(e.target.value)}
-            className="px-3 py-1.5 rounded bg-background border border-border text-xs"
-          >
-            <option value="">Trending: Unchanged</option>
-            <option value="true">Mark Trending</option>
-            <option value="false">Unmark Trending</option>
-          </select>
-          <button
-            type="button"
-            disabled={batchRunning}
-            onClick={handleBatchApply}
-            className="px-4 py-1.5 rounded bg-primary text-primary-foreground text-xs font-black uppercase inline-flex items-center gap-1"
-          >
-            {batchRunning && <Loader2 size={12} className="animate-spin" />}
-            Apply Batch
-          </button>
         </div>
       )}
 
-      {/* Designs Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-        {filteredDesigns.map((d) => {
-          const checked = selectedIds.has(d.id)
-          const thumb = d.assets?.[0]?.thumbnailUrl || d.assets?.[0]?.previewUrl
-          const catNames = (d.categories || []).map((c: any) => c.category?.name).filter(Boolean)
-          return (
-            <div
-              key={d.id}
-              className={`border rounded-xl p-2.5 bg-card space-y-2 ${
-                checked ? 'border-primary ring-2 ring-primary/30' : 'border-border'
-              } ${!d.isActive ? 'opacity-50' : ''}`}
-            >
-              <div className="relative aspect-square rounded-lg bg-muted/40 overflow-hidden">
-                {thumb && (
-                  <Image src={resolveImageUrl(thumb)} alt={d.title} fill className="object-contain p-2" />
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedIds((prev) => {
-                      const next = new Set(prev)
-                      if (next.has(d.id)) next.delete(d.id)
-                      else next.add(d.id)
-                      return next
-                    })
-                  }
-                  className="absolute top-1.5 left-1.5 p-1 rounded bg-background/80 border border-border"
-                >
-                  {checked ? <CheckSquare size={14} className="text-primary" /> : <Square size={14} />}
-                </button>
-                <div className="absolute top-1.5 right-1.5 flex gap-1">
-                  <button
-                    type="button"
-                    title="Edit or move category"
-                    onClick={() => openEditDesign(d)}
-                    className="p-1 rounded bg-background/85 border border-border text-foreground hover:text-primary"
+      {/* Design Cards Grid */}
+      {filteredDesigns.length === 0 ? (
+        <div className="bg-card border border-border rounded-xl p-12 text-center space-y-2">
+          <p className="text-sm font-bold text-foreground">No designs found</p>
+          <p className="text-xs text-muted-foreground">
+            Upload your first design or clear your search filter.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+          {filteredDesigns.map((d) => {
+            const thumb = d.assets?.[0]?.thumbnailUrl || d.assets?.[0]?.previewUrl
+            const selected = selectedIds.has(d.id)
+            const catNames = (d.categories || [])
+              .map((c: any) => c.category?.name)
+              .filter(Boolean)
+              .join(', ')
+
+            return (
+              <div
+                key={d.id}
+                className={`border rounded-xl overflow-hidden bg-card flex flex-col justify-between transition-all ${
+                  selected ? 'border-primary ring-2 ring-primary/40' : 'border-border'
+                }`}
+              >
+                <div>
+                  <div
+                    onClick={() => toggleSelected(d.id)}
+                    className="relative aspect-square bg-[#151515] cursor-pointer group"
                   >
-                    <Pencil size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    title="Delete design"
-                    onClick={() => handleDeleteDesign(d)}
-                    className="p-1 rounded bg-background/85 border border-border text-foreground hover:text-destructive"
-                  >
-                    <Trash2 size={12} />
-                  </button>
+                    {thumb ? (
+                      <Image
+                        src={resolveImageUrl(thumb)}
+                        alt={d.title}
+                        fill
+                        className="object-contain p-2.5"
+                      />
+                    ) : null}
+                    <div className="absolute top-2 left-2">
+                      {selected ? (
+                        <CheckSquare size={17} className="text-primary bg-black/80 rounded" />
+                      ) : (
+                        <Square size={17} className="text-white/70 bg-black/50 rounded opacity-70 group-hover:opacity-100" />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 space-y-1.5">
+                    <p className="text-xs font-bold text-foreground line-clamp-1">{d.title}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {catNames || 'Uncategorized'}
+                    </p>
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickToggleFlag(d.id, 'isTrending', d.isTrending)}
+                        title="Toggle Trending"
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold inline-flex items-center gap-0.5 border ${
+                          d.isTrending
+                            ? 'bg-orange-500/15 border-orange-500/40 text-orange-400'
+                            : 'border-border text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <Flame size={10} /> Trend
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickToggleFlag(d.id, 'isBestSeller', d.isBestSeller)}
+                        title="Toggle Best Seller"
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold inline-flex items-center gap-0.5 border ${
+                          d.isBestSeller
+                            ? 'bg-yellow-500/15 border-yellow-500/40 text-yellow-400'
+                            : 'border-border text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <Award size={10} /> Best
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickToggleFlag(d.id, 'isNewArrival', d.isNewArrival)}
+                        title="Toggle New Badge"
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold inline-flex items-center gap-0.5 border ${
+                          d.isNewArrival
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                            : 'border-border text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <Sparkles size={10} /> New
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-2.5 pb-2.5 pt-1.5 border-t border-border/50 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-mono font-bold text-primary text-[11px]">
+                    {d.pricingMode === 'FIXED' && Number(d.extraPrice) > 0
+                      ? `+₹${Number(d.extraPrice)}`
+                      : 'Base'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditDesign(d)}
+                      className="px-2 py-1 rounded border border-border hover:border-primary text-[11px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <Pencil size={11} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDesign(d)}
+                      aria-label={`Delete ${d.title}`}
+                      className="p-1 rounded border border-border text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div>
-                <p className="text-xs font-bold truncate">{d.title}</p>
-                <p className="text-[10px] font-mono text-muted-foreground truncate">
-                  {catNames.length ? catNames.join(', ') : 'Uncategorized'}
-                </p>
-                <p className="text-[10px] font-mono text-primary">
-                  {d.pricingMode === 'FIXED' ? `+₹${d.extraPrice}` : d.pricingMode}
-                </p>
-              </div>
-              <div className="flex items-center justify-between gap-1 pt-1 border-t border-border/50">
-                <button
-                  type="button"
-                  title="Toggle Trending"
-                  onClick={async () => {
-                    await api.put(`/admin/builder/designs/${d.id}`, { isTrending: !d.isTrending })
-                    onRefresh()
-                  }}
-                  className={`p-1 rounded ${d.isTrending ? 'text-orange-500' : 'text-muted-foreground/40'}`}
-                >
-                  <Flame size={13} />
-                </button>
-                <button
-                  type="button"
-                  title="Toggle Featured"
-                  onClick={async () => {
-                    await api.put(`/admin/builder/designs/${d.id}`, { isFeatured: !d.isFeatured })
-                    onRefresh()
-                  }}
-                  className={`p-1 rounded ${d.isFeatured ? 'text-primary' : 'text-muted-foreground/40'}`}
-                >
-                  <Star size={13} />
-                </button>
-                <button
-                  type="button"
-                  title="Toggle Best Seller"
-                  onClick={async () => {
-                    await api.put(`/admin/builder/designs/${d.id}`, { isBestSeller: !d.isBestSeller })
-                    onRefresh()
-                  }}
-                  className={`p-1 rounded ${d.isBestSeller ? 'text-emerald-500' : 'text-muted-foreground/40'}`}
-                >
-                  <Award size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await api.put(`/admin/builder/designs/${d.id}`, { isActive: !d.isActive })
-                    onRefresh()
-                  }}
-                  className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border border-border"
-                >
-                  {d.isActive ? 'Live' : 'Off'}
-                </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Upload Design Modal */}
+      <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto font-[var(--font-body)]">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black uppercase font-sans">
+              Upload New Design
+            </DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateDesign} className="space-y-4 text-xs">
+            <label className="block space-y-1">
+              <span className="font-semibold text-muted-foreground">Design Name *</span>
+              <input
+                required
+                placeholder="e.g. Itachi — Red Moon"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+              />
+            </label>
+
+            <div className="space-y-1">
+              <span className="font-semibold text-muted-foreground">Categories</span>
+              <div className="flex flex-wrap gap-1.5 p-2.5 rounded-lg border border-border bg-background max-h-32 overflow-y-auto">
+                {categories
+                  .filter((c) => !c.isArchived)
+                  .map((c) => {
+                    const active = selectedCatIds.includes(c.id)
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedCatIds((prev) =>
+                            active ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded text-xs font-semibold ${
+                          active
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                    )
+                  })}
               </div>
             </div>
-          )
-        })}
-      </div>
 
-      {/* Edit Design Modal (Move Categories, Edit Tags, Price, Artwork, Flags) */}
-      <Dialog open={Boolean(editingDesign)} onOpenChange={(o) => !o && setEditingDesign(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="space-y-1">
+                <span className="font-semibold text-muted-foreground">Pricing</span>
+                <select
+                  value={pricingMode}
+                  onChange={(e) => setPricingMode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+                >
+                  <option value="INCLUDED">Included in Base Price</option>
+                  <option value="FIXED">Extra Fee (+₹)</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-muted-foreground">Extra Price (₹)</span>
+                <input
+                  type="number"
+                  disabled={pricingMode !== 'FIXED'}
+                  value={extraPrice}
+                  onChange={(e) => setExtraPrice(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-background border border-border disabled:opacity-40"
+                />
+              </label>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="font-semibold text-muted-foreground">Tags (comma separated)</span>
+              <input
+                placeholder="anime, itachi, uchiha"
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+              />
+            </label>
+
+            <div className="flex flex-wrap gap-4">
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={isNewArrival}
+                  onChange={(e) => setIsNewArrival(e.target.checked)}
+                />
+                Mark as New
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={isTrending}
+                  onChange={(e) => setIsTrending(e.target.checked)}
+                />
+                Mark as Trending
+              </label>
+            </div>
+
+            <div className="space-y-1">
+              <span className="font-semibold text-muted-foreground block">Artwork File (Transparent PNG preferred) *</span>
+              <input
+                ref={artworkRef}
+                type="file"
+                accept="image/png,image/jpeg"
+                onChange={(e) => setArtworkFile(e.target.files?.[0] || null)}
+                className="w-full text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-2.5 rounded-lg bg-primary text-primary-foreground font-bold uppercase inline-flex items-center justify-center gap-2"
+            >
+              {submitting ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+              Upload &amp; Publish Design
+            </button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk CSV Import Modal */}
+      <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
+        <DialogContent className="max-w-xl font-[var(--font-body)]">
           <DialogHeader>
-            <DialogTitle className="text-sm font-black uppercase">
-              Edit Design & Move Categories
+            <DialogTitle className="text-base font-black uppercase font-sans">
+              Bulk Upload Designs (CSV + Files)
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-xs">
+            <p className="text-muted-foreground">
+              Select all image files and paste CSV metadata matching each <code>filename</code>.
+            </p>
+            <textarea
+              rows={5}
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              className="w-full p-3 rounded-lg bg-background border border-border font-mono text-[11px]"
+            />
+            <input
+              ref={bulkFilesRef}
+              type="file"
+              multiple
+              accept="image/png,image/jpeg"
+              onChange={(e) => setBulkFiles(Array.from(e.target.files || []))}
+              className="w-full text-xs"
+            />
+            {bulkFiles.length > 0 && (
+              <p className="text-primary font-semibold">{bulkFiles.length} image(s) ready</p>
+            )}
+            <button
+              type="button"
+              disabled={bulkUploading}
+              onClick={handleBulkCsvUpload}
+              className="w-full py-2.5 rounded-lg bg-primary text-primary-foreground font-bold uppercase inline-flex items-center justify-center gap-2"
+            >
+              {bulkUploading ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+              Run Bulk Import
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Single Design Modal */}
+      <Dialog open={Boolean(editingDesign)} onOpenChange={(o) => !o && setEditingDesign(null)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto font-[var(--font-body)]">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black uppercase font-sans">
+              Edit Design
             </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSaveEdit} className="space-y-4 text-xs">
             <label className="block space-y-1">
-              <span className="text-[10px] font-bold uppercase text-muted-foreground">Title</span>
+              <span className="font-semibold text-muted-foreground">Design Name</span>
               <input
                 required
                 value={editTitle}
@@ -736,79 +818,61 @@ export function AdminDesignsTab({
               />
             </label>
 
-            <label className="block space-y-1">
-              <span className="text-[10px] font-bold uppercase text-muted-foreground">Description</span>
-              <textarea
-                rows={2}
-                value={editDescription}
-                onChange={(e) => setEditDescription(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-background border border-border"
-              />
-            </label>
-
             <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase text-muted-foreground">
-                Categories (Check/Uncheck to Move Design)
-              </span>
+              <span className="font-semibold text-muted-foreground">Categories</span>
               <div className="flex flex-wrap gap-1.5 p-2.5 rounded-lg border border-border bg-background max-h-32 overflow-y-auto">
-                {categories.filter((c) => !c.isArchived).map((c) => {
-                  const active = editCatIds.includes(c.id)
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() =>
-                        setEditCatIds((prev) =>
-                          active ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                        )
-                      }
-                      className={`px-2.5 py-1 rounded text-[10px] font-bold ${
-                        active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
-                      }`}
-                    >
-                      {c.name}
-                    </button>
-                  )
-                })}
+                {categories
+                  .filter((c) => !c.isArchived)
+                  .map((c) => {
+                    const active = editCatIds.includes(c.id)
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          setEditCatIds((prev) =>
+                            active ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded text-xs font-semibold ${
+                          active
+                            ? 'bg-primary text-primary-foreground'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        {c.name}
+                      </button>
+                    )
+                  })}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1">
-                <span className="text-[10px] font-bold uppercase text-muted-foreground">Pricing Mode</span>
+                <span className="font-semibold text-muted-foreground">Pricing Mode</span>
                 <select
                   value={editPricingMode}
                   onChange={(e) => setEditPricingMode(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-lg bg-background border border-border"
+                  className="w-full px-3 py-2 rounded-lg bg-background border border-border"
                 >
-                  <option value="INCLUDED">Included</option>
-                  <option value="FIXED">Extra Price</option>
-                  <option value="FREE">Free</option>
+                  <option value="INCLUDED">Included in Base</option>
+                  <option value="FIXED">Extra Fee (+₹)</option>
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="text-[10px] font-bold uppercase text-muted-foreground">Extra ₹</span>
+                <span className="font-semibold text-muted-foreground">Extra ₹</span>
                 <input
                   type="number"
                   disabled={editPricingMode !== 'FIXED'}
                   value={editExtraPrice}
                   onChange={(e) => setEditExtraPrice(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-lg bg-background border border-border disabled:opacity-40"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-[10px] font-bold uppercase text-muted-foreground">Priority</span>
-                <input
-                  type="number"
-                  value={editPriority}
-                  onChange={(e) => setEditPriority(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-lg bg-background border border-border"
+                  className="w-full px-3 py-2 rounded-lg bg-background border border-border disabled:opacity-40"
                 />
               </label>
             </div>
 
             <label className="block space-y-1">
-              <span className="text-[10px] font-bold uppercase text-muted-foreground">Tags (comma separated)</span>
+              <span className="font-semibold text-muted-foreground">Tags (comma separated)</span>
               <input
                 value={editTagsInput}
                 onChange={(e) => setEditTagsInput(e.target.value)}
@@ -836,7 +900,7 @@ export function AdminDesignsTab({
             </div>
 
             <label className="block space-y-1">
-              <span className="text-[10px] font-bold uppercase text-muted-foreground">Replace Artwork (Optional)</span>
+              <span className="font-semibold text-muted-foreground">Replace Image (Optional)</span>
               <input
                 ref={editArtworkRef}
                 type="file"
@@ -849,7 +913,7 @@ export function AdminDesignsTab({
             <button
               type="submit"
               disabled={savingEdit}
-              className="w-full py-2.5 rounded-lg bg-primary text-primary-foreground font-black uppercase inline-flex items-center justify-center gap-1.5"
+              className="w-full py-2.5 rounded-lg bg-primary text-primary-foreground font-bold uppercase inline-flex items-center justify-center gap-1.5"
             >
               {savingEdit ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
               Save Changes

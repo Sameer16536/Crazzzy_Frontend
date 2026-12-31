@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Navbar } from '@/components/navbar'
@@ -7,10 +8,11 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { useAppDispatch, useAppSelector } from '@/lib/store/hooks'
-import { clearCart, removeFromCart, setQuantity, calculateComboOffer, calculateProductOffers } from '@/lib/store/slices/cart-slice'
-import { useCatalog } from '@/lib/catalog/catalog-context'
-import { Minus, Plus, Trash2, Gift, Tag, Sparkles } from 'lucide-react'
+import { clearCart, removeFromCart, setQuantity, calculateComboOffer, calculateProductOffers, type CartItem } from '@/lib/store/slices/cart-slice'
+import { useCatalog, resolveImageUrl } from '@/lib/catalog/catalog-context'
+import { Minus, Plus, Trash2, Gift, Tag, Sparkles, Eye, Palette, PlusCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { CustomTshirtThumbnail, CustomTshirtPreviewModal } from '@/components/tshirts/custom-design-preview'
 
 function formatINR(value: number) {
   return `₹${Math.max(0, value).toLocaleString('en-IN')}`
@@ -19,6 +21,7 @@ function formatINR(value: number) {
 export default function CartPage() {
   const dispatch = useAppDispatch()
   const items = useAppSelector((s) => s.cart.items)
+  const [previewItem, setPreviewItem] = useState<CartItem | null>(null)
   const { data: catalogData } = useCatalog()
   const offers = catalogData?.categoryOffers || []
   const categories = catalogData?.categories || []
@@ -148,39 +151,67 @@ export default function CartPage() {
                 return (
                   <Card key={`${item.productId}-${item.variantId || 'base'}-${item.configurationId || 'std'}-${item.bundleId || 'none'}-${idx}`} className="p-4 sm:p-5">
                     <div className="flex gap-4">
-                      <Link 
-                        href={item.configurationId ? '/tshirts' : `/product/${item.slug || item.productId}`}
-                        className="relative size-20 sm:size-24 rounded-lg overflow-hidden bg-white border border-black/5 p-4 hover:opacity-80 transition-opacity cursor-pointer flex-shrink-0"
-                      >
-                        {item.image ? (
-                          <Image src={item.image} alt={item.name} fill className="object-contain" />
-                        ) : (
-                          <div className="absolute inset-0 grid place-items-center text-xs text-muted-foreground">
-                            Image
-                          </div>
-                        )}
-                      </Link>
+                      {item.configurationId ? (
+                        <CustomTshirtThumbnail
+                          frontImage={item.image}
+                          backImage={item.backImage}
+                          layers={item.customizationLayers}
+                          alt={item.name}
+                          onClick={() => setPreviewItem(item)}
+                        />
+                      ) : (
+                        <Link 
+                          href={`/product/${item.slug || item.productId}`}
+                          className="relative size-20 sm:size-24 rounded-lg overflow-hidden bg-white border border-black/5 p-4 hover:opacity-80 transition-opacity cursor-pointer flex-shrink-0"
+                        >
+                          {item.image ? (
+                            <Image src={item.image} alt={item.name} fill className="object-contain" />
+                          ) : (
+                            <div className="absolute inset-0 grid place-items-center text-xs text-muted-foreground">
+                              Image
+                            </div>
+                          )}
+                        </Link>
+                      )}
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <Link href={item.configurationId ? '/tshirts' : `/product/${item.slug || item.productId}`} className="font-semibold text-foreground truncate uppercase hover:text-primary transition-colors cursor-pointer block">
+                            <Link href={item.configurationId ? `/tshirts?config=${item.configurationId}` : `/product/${item.slug || item.productId}`} className="font-semibold text-foreground truncate uppercase hover:text-primary transition-colors cursor-pointer block">
                               {item.name}
                             </Link>
                             {item.configurationId ? (
-                              <div className="mt-1 space-y-1">
+                              <div className="mt-1 space-y-1.5">
                                 <p className="text-[10px] uppercase tracking-widest text-primary font-bold">
                                   Custom Build · {item.variantName || item.customizationSummary}
                                 </p>
                                 {item.customizationLayers && item.customizationLayers.length > 0 && (
                                   <div className="flex flex-wrap gap-1.5 pt-0.5">
                                     {item.customizationLayers.map((layer, lIdx) => (
-                                      <span key={lIdx} className="text-[9px] px-2 py-0.5 rounded bg-muted border border-border text-muted-foreground">
+                                      <span key={lIdx} className="inline-flex items-center gap-1.5 text-[9px] px-2 py-0.5 rounded bg-muted border border-border text-muted-foreground">
+                                        {layer.thumbnailUrl && (
+                                          <img src={resolveImageUrl(layer.thumbnailUrl)} alt={layer.label} className="w-3.5 h-3.5 object-contain rounded-xs" />
+                                        )}
                                         {layer.side}: {layer.label}{layer.physicalInches ? ` (${layer.physicalInches})` : ''}
                                       </span>
                                     ))}
                                   </div>
                                 )}
+                                <div className="flex flex-wrap items-center gap-3 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewItem(item)}
+                                    className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-primary hover:underline"
+                                  >
+                                    <Eye size={12} /> View Front &amp; Back Design
+                                  </button>
+                                  <Link
+                                    href={`/tshirts?config=${item.configurationId}`}
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground hover:underline"
+                                  >
+                                    <Palette size={12} /> Open in Studio
+                                  </Link>
+                                </div>
                               </div>
                             ) : item.variantName ? (
                               <p className="text-[10px] uppercase tracking-widest text-muted-foreground mt-0.5">{item.variantName}</p>
@@ -260,6 +291,16 @@ export default function CartPage() {
                 )
               })
             )}
+            {items.some((i) => Boolean(i.configurationId)) && (
+              <div className="pt-2">
+                <Button asChild variant="outline" className="w-full sm:w-auto uppercase tracking-wider text-xs font-bold gap-2">
+                  <Link href="/tshirts">
+                    <PlusCircle size={15} />
+                    Customize Another T-Shirt
+                  </Link>
+                </Button>
+              </div>
+            )}
           </div>
 
           {/* Summary */}
@@ -320,6 +361,17 @@ export default function CartPage() {
           </div>
         </div>
       </section>
+
+      <CustomTshirtPreviewModal
+        open={Boolean(previewItem)}
+        onOpenChange={(open) => !open && setPreviewItem(null)}
+        title={previewItem?.name || 'Custom T-Shirt Preview'}
+        subtitle={previewItem?.variantName || previewItem?.customizationSummary}
+        frontImage={previewItem?.image}
+        backImage={previewItem?.backImage}
+        layers={previewItem?.customizationLayers || []}
+        configurationId={previewItem?.configurationId}
+      />
     </div>
   )
 }

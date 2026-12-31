@@ -7,11 +7,18 @@ export type CartItem = {
   variantName?: string
   configurationId?: string
   customizationSummary?: string
+  backImage?: string
   customizationLayers?: {
     label: string
     side: string
     placementKey: string
     thumbnailUrl?: string
+    previewUrl?: string
+    normX?: number
+    normY?: number
+    normWidth?: number
+    normHeight?: number
+    rotationDeg?: number
     physicalInches?: string
   }[]
   name: string
@@ -89,6 +96,19 @@ export const cartSlice = createSlice({
       upsertItem(state.items, action.payload)
       state.lastUpdatedAt = Date.now()
     },
+    updateCartItemConfig(state, action: PayloadAction<Omit<CartItem, 'quantity'> & { quantity?: number }>) {
+      const idx = state.items.findIndex((i) => isSameCartLine(i, action.payload))
+      if (idx === -1) {
+        upsertItem(state.items, action.payload)
+      } else {
+        state.items[idx] = {
+          ...state.items[idx],
+          ...action.payload,
+          quantity: action.payload.quantity ?? state.items[idx].quantity,
+        }
+      }
+      state.lastUpdatedAt = Date.now()
+    },
     setQuantity(state, action: PayloadAction<{ productId: string; variantId?: number; bundleId?: string | number; configurationId?: string; quantity: number }>) {
       const { productId, variantId, bundleId, configurationId, quantity } = action.payload;
       const itemIndex = state.items.findIndex((i) => 
@@ -161,7 +181,7 @@ export const cartSlice = createSlice({
   },
 })
 
-export const { addToCart, removeFromCart, setQuantity, clearCart, hydrateFromCookie, addBundle, setCartItems } = cartSlice.actions
+export const { addToCart, updateCartItemConfig, removeFromCart, setQuantity, clearCart, hydrateFromCookie, addBundle, setCartItems } = cartSlice.actions
 export default cartSlice.reducer
 
 // ─── Selectors ────────────────────────────────────────────────────────────────

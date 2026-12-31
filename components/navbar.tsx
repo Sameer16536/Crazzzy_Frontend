@@ -218,7 +218,7 @@ export function Navbar() {
                   </NavigationMenuTrigger>
                   <NavigationMenuContent className="md:w-[600px]">
                     <div className="grid grid-cols-2 gap-2 p-4">
-                      {categories.map((c) => {
+                      {categories.filter((c) => c.slug !== 'custom-tshirts').map((c) => {
                         const subs = getSubcategories(c.id).slice(0, 3)
                         return (
                           <div key={c.id} className="space-y-3">
@@ -269,7 +269,7 @@ export function Navbar() {
             </NavigationMenu>
 
             <Link href="/tshirts" className="px-3 py-2 text-sm font-medium text-foreground hover:text-primary transition-colors whitespace-nowrap">
-              TSHIRTS
+              T-SHIRTS
             </Link>
             <Link href="/contact" className="px-3 py-2 text-sm font-medium text-foreground hover:text-primary transition-colors whitespace-nowrap">
               CONTACT
@@ -432,14 +432,14 @@ export function Navbar() {
                           onClick={() => setMobileMenuOpen(false)}
                           className="block text-xs font-black uppercase tracking-[0.2em] text-primary hover:opacity-80 transition-colors"
                         >
-                          CUSTOM TSHIRTS
+                          T-SHIRTS
                         </Link>
                       </div>
 
                       <div className="space-y-4">
                         <p className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Collections</p>
                         <div className="space-y-1">
-                          {categories.map((c) => {
+                          {categories.filter((c) => c.slug !== 'custom-tshirts').map((c) => {
                             const subs = getSubcategories(c.id)
                             const hasSubs = subs.length > 0
                             const isActive = activeCategory === c.slug

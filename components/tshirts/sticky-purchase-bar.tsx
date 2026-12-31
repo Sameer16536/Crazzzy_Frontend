@@ -1,30 +1,32 @@
 'use client'
 
 import { useState } from 'react'
-import { ShoppingBag, ChevronUp, Loader2 } from 'lucide-react'
+import { ShoppingBag, ChevronUp, Loader2, Save } from 'lucide-react'
 import type { QuoteResult } from './types'
 
 interface StickyPurchaseBarProps {
   quote: QuoteResult | null
   quoting: boolean
   adding: boolean
-  disabled: boolean
-  disabledReason?: string
-  onAddToCart: () => void
+  outOfStock: boolean
+  hasLayers: boolean
+  isEditingExisting?: boolean
+  onAddToCart: (mode?: 'update' | 'new') => void
 }
 
 export function StickyPurchaseBar({
   quote,
   quoting,
   adding,
-  disabled,
-  disabledReason,
+  outOfStock,
+  hasLayers,
+  isEditingExisting = false,
   onAddToCart,
 }: StickyPurchaseBarProps) {
   const [showBreakdown, setShowBreakdown] = useState(false)
 
   return (
-    <div className="sticky bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]">
+    <div className="sticky bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] font-[var(--font-body)]">
       {showBreakdown && quote && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 border-b border-border/60 bg-muted/20">
           <div className="flex flex-wrap gap-x-6 gap-y-1.5 text-xs">
@@ -40,10 +42,10 @@ export function StickyPurchaseBar({
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-4 min-w-0">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               Total {quote ? `(${quote.quantity}x)` : ''}
             </p>
             <div className="flex items-baseline gap-2">
@@ -58,7 +60,7 @@ export function StickyPurchaseBar({
             <button
               type="button"
               onClick={() => setShowBreakdown((s) => !s)}
-              className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold text-muted-foreground hover:text-primary uppercase tracking-[0.15em]"
+              className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-primary"
             >
               Details
               <ChevronUp
@@ -69,25 +71,53 @@ export function StickyPurchaseBar({
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          {disabledReason && (
-            <span className="hidden md:inline text-xs text-muted-foreground font-semibold">
-              {disabledReason}
+        <div className="flex items-center gap-2">
+          {!hasLayers && !outOfStock && (
+            <span className="hidden md:inline text-xs text-muted-foreground">
+              Pick a design to get started
             </span>
           )}
-          <button
-            type="button"
-            disabled={disabled || adding}
-            onClick={onAddToCart}
-            className="px-6 sm:px-9 py-3.5 bg-primary hover:bg-primary/90 text-primary-foreground font-black uppercase tracking-[0.2em] text-xs inline-flex items-center gap-2 disabled:opacity-40 transition-all"
-          >
-            {adding ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : (
-              <ShoppingBag size={15} />
-            )}
-            Add to Cart
-          </button>
+          {outOfStock && (
+            <span className="hidden md:inline text-xs text-destructive font-semibold">
+              Selected size/color unavailable
+            </span>
+          )}
+
+          {isEditingExisting ? (
+            <>
+              <button
+                type="button"
+                disabled={outOfStock || adding}
+                onClick={() => onAddToCart('new')}
+                className="hidden sm:inline-flex px-4 py-3 border border-border bg-card hover:border-primary text-foreground text-xs font-bold uppercase tracking-wider transition-all disabled:opacity-40"
+              >
+                Save as New Tee
+              </button>
+              <button
+                type="button"
+                disabled={outOfStock || adding}
+                onClick={() => onAddToCart('update')}
+                className="px-5 sm:px-7 py-3 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 disabled:opacity-40 transition-all cursor-pointer"
+              >
+                {adding ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                {adding ? 'Saving...' : 'Update Cart Item'}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={outOfStock || adding}
+              onClick={() => onAddToCart('new')}
+              className={`px-5 sm:px-8 py-3 text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-all cursor-pointer ${
+                outOfStock || adding
+                  ? 'bg-muted text-muted-foreground cursor-not-allowed'
+                  : 'bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20'
+              }`}
+            >
+              {adding ? <Loader2 size={15} className="animate-spin" /> : <ShoppingBag size={15} />}
+              {adding ? 'Adding...' : 'Add to Cart'}
+            </button>
+          )}
         </div>
       </div>
     </div>

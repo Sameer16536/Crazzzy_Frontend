@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Konva from 'konva'
-import { Lock, Unlock, RotateCcw, Trash2, Upload, Check } from 'lucide-react'
-import type { CanvasLayer } from './types'
+import { RotateCcw, Upload, X, Plus, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
+import type { CanvasLayer, PrintZone } from './types'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
 
 interface TshirtPreviewCanvasProps {
@@ -11,15 +11,16 @@ interface TshirtPreviewCanvasProps {
   colorSlug?: string
   activeSide: 'FRONT' | 'BACK'
   onSwitchSide: (side: 'FRONT' | 'BACK') => void
-  frontLocked: boolean
-  backLocked: boolean
-  onToggleFrontLock: () => void
-  onToggleBackLock: () => void
   layers: CanvasLayer[]
+  activePrintZones: PrintZone[]
   onRemoveLayer: (uid: string) => void
+  onClearSide: (side: 'FRONT' | 'BACK') => void
   onResetAll: () => void
   onOpenCustomUpload?: () => void
+  onJumpToAddons?: () => void
   customUploadEnabled: boolean
+  compactMobile?: boolean
+  onToggleCompactMobile?: () => void
 }
 
 const ASPECT_RATIO = 3 / 4 // matches 900x1200 flat-lay studio mockups
@@ -41,21 +42,23 @@ export function TshirtPreviewCanvas({
   colorSlug = 'black',
   activeSide,
   onSwitchSide,
-  frontLocked,
-  backLocked,
-  onToggleFrontLock,
-  onToggleBackLock,
   layers,
+  activePrintZones,
   onRemoveLayer,
+  onClearSide,
   onResetAll,
   onOpenCustomUpload,
+  onJumpToAddons,
   customUploadEnabled,
+  compactMobile = false,
+  onToggleCompactMobile,
 }: TshirtPreviewCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
-  const [stageSize, setStageSize] = useState({ width: 450, height: 600 })
+  const [stageSize, setStageSize] = useState({ width: 420, height: 560 })
   const [loadedTick, setLoadedTick] = useState(0)
+  const [showGuide, setShowGuide] = useState(true)
 
   const resolvedShirtSrc =
     mockupUrl && !mockupUrl.includes('images.unsplash.com')
@@ -65,14 +68,27 @@ export function TshirtPreviewCanvas({
       : `/mockups/tshirts/oversized-${colorSlug}-${activeSide.toLowerCase()}.png`
 
   const sideLayers = layers.filter((l) => l.side === activeSide)
-  const hasFrontDesign = layers.some((l) => l.side === 'FRONT' && l.layerType !== 'ADDON')
-  const hasBackDesign = layers.some((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
+  const frontMainLayer = layers.find((l) => l.side === 'FRONT' && l.layerType !== 'ADDON')
+  const backMainLayer = layers.find((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
+  const activeMainUid = (activeSide === 'BACK' ? backMainLayer : frontMainLayer)?.uid || null
+
+  // Show print-area guide when empty or for 5 seconds after applying artwork, then hide clearly
+  useEffect(() => {
+    setShowGuide(true)
+    if (!activeMainUid) return
+    const timer = setTimeout(() => setShowGuide(false), 5000)
+    return () => clearTimeout(timer)
+  }, [activeMainUid, activeSide])
+
+  const mainZone = activePrintZones.find(
+    (z) => z.placementKey === (activeSide === 'BACK' ? 'back_centre' : 'front_centre')
+  )
 
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
     const update = () => {
-      const w = Math.max(260, Math.min(520, el.clientWidth))
+      const w = Math.max(200, Math.min(480, el.clientWidth))
       const h = Math.round(w / ASPECT_RATIO)
       setStageSize({ width: w, height: h })
     }
@@ -80,7 +96,7 @@ export function TshirtPreviewCanvas({
     const obs = new ResizeObserver(update)
     obs.observe(el)
     return () => obs.disconnect()
-  }, [])
+  }, [compactMobile])
 
   useEffect(() => {
     const urls = new Set<string>([resolvedShirtSrc])
@@ -135,9 +151,7 @@ export function TshirtPreviewCanvas({
 
     // Layer 1: Flat-Lay Studio Garment Photo
     const baseLayer = new Konva.Layer({ listening: false })
-    baseLayer.add(
-      new Konva.Rect({ x: 0, y: 0, width: W, height: H, fill: '#f3f2ef' })
-    )
+    baseLayer.add(new Konva.Rect({ x: 0, y: 0, width: W, height: H, fill: '#f3f2ef' }))
 
     const shirtImg = imageCacheRef.current.get(resolvedShirtSrc)
     if (shirtImg) {
@@ -154,9 +168,25 @@ export function TshirtPreviewCanvas({
         })
       )
     }
+
+    // Subtle dashed print-area guide (auto-hides 5s after design application)
+    if (mainZone && showGuide) {
+      baseLayer.add(
+        new Konva.Rect({
+          x: mainZone.normX * W,
+          y: mainZone.normY * H,
+          width: mainZone.normWidth * W,
+          height: mainZone.normHeight * H,
+          stroke: 'rgba(212, 175, 55, 0.45)',
+          strokeWidth: 1,
+          dash: [5, 4],
+          cornerRadius: 2,
+        })
+      )
+    }
     stage.add(baseLayer)
 
-    // Layer 2: Fixed, non-draggable artwork snapped proportionally inside designated print area
+    // Layer 2: Fixed, proportional artwork layers inside designated zones
     const artLayer = new Konva.Layer({ listening: false })
     const priority: Record<CanvasLayer['layerType'], number> = {
       DESIGN: 1,
@@ -207,7 +237,6 @@ export function TshirtPreviewCanvas({
         continue
       }
 
-      // Proportionally fit artwork inside the designated box without distortion
       const imgAspect = imgEl.width / Math.max(1, imgEl.height)
       const boxAspect = boxW / Math.max(1, boxH)
       let drawW = boxW
@@ -237,7 +266,7 @@ export function TshirtPreviewCanvas({
 
     stage.add(artLayer)
     stage.draw()
-  }, [stageSize, resolvedShirtSrc, sideLayers, loadedTick])
+  }, [stageSize, resolvedShirtSrc, sideLayers, loadedTick, mainZone, showGuide])
 
   useEffect(() => {
     return () => {
@@ -246,55 +275,77 @@ export function TshirtPreviewCanvas({
     }
   }, [])
 
-  const isCurrentLocked = activeSide === 'FRONT' ? frontLocked : backLocked
-
   return (
-    <div className="space-y-4">
-      {/* Studio Top Bar: Editorial Side Switch + Upload + Reset */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-3 font-[var(--font-body)]">
+      {/* Studio Top Bar: Side Switch + Upload + Reset */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex border border-border bg-card p-1">
           {(['FRONT', 'BACK'] as const).map((side) => {
             const active = activeSide === side
-            const locked = side === 'FRONT' ? frontLocked : backLocked
-            const hasDesign = side === 'FRONT' ? hasFrontDesign : hasBackDesign
+            const hasDesign = side === 'FRONT' ? Boolean(frontMainLayer) : Boolean(backMainLayer)
             return (
               <button
                 key={side}
                 type="button"
                 onClick={() => onSwitchSide(side)}
-                className={`px-5 py-2 text-[11px] font-black uppercase tracking-[0.2em] transition-all inline-flex items-center gap-2 ${
+                className={`px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-all inline-flex items-center gap-1.5 ${
                   active
                     ? 'bg-primary text-primary-foreground'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 <span>{side}</span>
-                {locked && <Lock size={11} />}
-                {!locked && hasDesign && <Check size={11} />}
+                {hasDesign && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      active ? 'bg-primary-foreground' : 'bg-primary'
+                    }`}
+                  />
+                )}
               </button>
             )
           })}
         </div>
 
         <div className="flex items-center gap-2">
+          {onJumpToAddons && (
+            <button
+              type="button"
+              onClick={onJumpToAddons}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-primary/50 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors"
+            >
+              <Sparkles size={13} />
+              Logos &amp; Sleeves
+            </button>
+          )}
           {customUploadEnabled && onOpenCustomUpload && (
             <button
               type="button"
               onClick={onOpenCustomUpload}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-border hover:border-primary text-foreground hover:text-primary text-[11px] font-bold uppercase tracking-[0.15em] transition-colors bg-card"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-border hover:border-primary text-foreground hover:text-primary text-xs font-semibold transition-colors bg-card"
             >
               <Upload size={13} />
-              Upload Art
+              Custom
             </button>
           )}
           {layers.length > 0 && (
             <button
               type="button"
               onClick={onResetAll}
-              className="inline-flex items-center gap-1.5 px-3 py-2 border border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 text-[11px] font-bold uppercase tracking-[0.15em] transition-colors bg-card"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 text-xs font-semibold transition-colors bg-card"
             >
               <RotateCcw size={13} />
               Reset
+            </button>
+          )}
+          {onToggleCompactMobile && (
+            <button
+              type="button"
+              onClick={onToggleCompactMobile}
+              className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 border border-border bg-card text-xs font-semibold text-muted-foreground"
+            >
+              {compactMobile ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+              {compactMobile ? 'Expand' : 'Compact'}
             </button>
           )}
         </div>
@@ -304,123 +355,142 @@ export function TshirtPreviewCanvas({
       <div className="relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
         <div
           ref={containerRef}
-          className="w-full max-w-[480px] aspect-[3/4] select-none"
+          className={`w-full aspect-[3/4] select-none transition-all ${
+            compactMobile ? 'max-w-[210px] sm:max-w-[260px]' : 'max-w-[440px]'
+          }`}
         />
+        <span className="absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
+          {activeSide} View
+        </span>
+      </div>
 
-        {/* Subtle Side Status Pill */}
-        <div className="absolute top-3 left-3 bg-black/75 backdrop-blur-md text-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] flex items-center gap-2">
-          <span>{activeSide} View</span>
-          {isCurrentLocked && (
-            <span className="text-primary inline-flex items-center gap-1">
-              · <Lock size={10} /> Locked
+      {/* Simple Auto-Saved Side Status Pills */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div
+          className={`flex items-center justify-between gap-2 px-3 py-2 border text-xs transition-all ${
+            activeSide === 'FRONT'
+              ? 'border-primary bg-primary/10'
+              : 'border-border bg-card hover:border-primary/40'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => onSwitchSide('FRONT')}
+            className="flex-1 text-left truncate"
+          >
+            <span className="font-bold uppercase text-[10px] tracking-wider text-primary mr-1.5">
+              Front:
             </span>
-          )}
-        </div>
-      </div>
-
-      {/* Front/Back Save & Lock Workflow Bar */}
-      <div className="bg-card border border-border/70 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <p className="text-[11px] font-black uppercase tracking-[0.15em] text-foreground">
-            {activeSide === 'FRONT'
-              ? hasFrontDesign
-                ? frontLocked
-                  ? 'Front Design Saved & Locked'
-                  : 'Front Design Ready'
-                : 'Select a design below to place on Front'
-              : hasBackDesign
-              ? backLocked
-                ? 'Back Design Saved & Locked'
-                : 'Back Design Ready'
-              : 'Select a design below to place on Back'}
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            {activeSide === 'FRONT' && hasFrontDesign && !frontLocked
-              ? 'Save & lock Front to add a Back design (+₹100), or add straight to cart (₹899).'
-              : activeSide === 'FRONT' && frontLocked
-              ? 'Front is locked. Switch to Back to customize the back, or unlock to edit Front.'
-              : '1-side print is ₹899 · Adding both Front & Back is ₹999.'}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {activeSide === 'FRONT' && hasFrontDesign && (
+            <span className="font-medium text-foreground">
+              {frontMainLayer ? frontMainLayer.title : 'Pick design below'}
+            </span>
+          </button>
+          {frontMainLayer && (
             <button
               type="button"
-              onClick={() => {
-                if (!frontLocked) {
-                  onToggleFrontLock()
-                  onSwitchSide('BACK')
-                } else {
-                  onToggleFrontLock()
-                }
-              }}
-              className={`px-4 py-2 text-[10px] font-black uppercase tracking-[0.15em] inline-flex items-center gap-1.5 transition-all ${
-                frontLocked
-                  ? 'border border-border text-foreground hover:border-primary'
-                  : 'bg-primary text-primary-foreground hover:bg-primary/90'
-              }`}
+              onClick={() => onClearSide('FRONT')}
+              aria-label="Clear front design"
+              className="p-0.5 text-muted-foreground hover:text-destructive shrink-0"
             >
-              {frontLocked ? (
-                <>
-                  <Unlock size={12} /> Unlock Front
-                </>
-              ) : (
-                <>
-                  <Lock size={12} /> Save Front &amp; Add Back
-                </>
-              )}
+              <X size={14} />
             </button>
           )}
+        </div>
 
-          {activeSide === 'BACK' && hasBackDesign && (
+        <div
+          className={`flex items-center justify-between gap-2 px-3 py-2 border text-xs transition-all ${
+            activeSide === 'BACK'
+              ? 'border-primary bg-primary/10'
+              : 'border-border bg-card hover:border-primary/40'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => onSwitchSide('BACK')}
+            className="flex-1 text-left truncate"
+          >
+            <span className="font-bold uppercase text-[10px] tracking-wider text-primary mr-1.5">
+              Back:
+            </span>
+            {backMainLayer ? (
+              <span className="font-medium text-foreground">{backMainLayer.title}</span>
+            ) : (
+              <span className="text-muted-foreground inline-flex items-center gap-1">
+                <Plus size={11} /> Add Back (+₹100)
+              </span>
+            )}
+          </button>
+          {backMainLayer && (
             <button
               type="button"
-              onClick={onToggleBackLock}
-              className={`px-4 py-2 text-[10px] font-black uppercase tracking-[0.15em] inline-flex items-center gap-1.5 transition-all ${
-                backLocked
-                  ? 'border border-border text-foreground hover:border-primary'
-                  : 'bg-primary text-primary-foreground hover:bg-primary/90'
-              }`}
+              onClick={() => onClearSide('BACK')}
+              aria-label="Clear back design"
+              className="p-0.5 text-muted-foreground hover:text-destructive shrink-0"
             >
-              {backLocked ? (
-                <>
-                  <Unlock size={12} /> Unlock Back
-                </>
-              ) : (
-                <>
-                  <Lock size={12} /> Save &amp; Lock Back
-                </>
-              )}
+              <X size={14} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Applied Artwork Summary Pills */}
-      {layers.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {layers.map((layer) => (
-            <div
-              key={layer.uid}
-              className="inline-flex items-center gap-2 px-3 py-1.5 border border-border bg-card text-xs"
-            >
-              <span className="text-[9px] font-black uppercase tracking-widest text-primary">
-                {layer.side}
-              </span>
-              <span className="font-semibold max-w-[160px] truncate text-foreground">
-                {layer.title}
-              </span>
-              <button
-                type="button"
-                aria-label={`Remove ${layer.title}`}
-                onClick={() => onRemoveLayer(layer.uid)}
-                className="p-0.5 text-muted-foreground hover:text-destructive transition-colors"
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
-          ))}
+      {/* Prominent +₹100 Two-Side Print Prompt */}
+      {frontMainLayer && !backMainLayer && activeSide === 'FRONT' && (
+        <button
+          type="button"
+          onClick={() => onSwitchSide('BACK')}
+          className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-primary/10 border border-primary/40 hover:bg-primary/15 transition-colors text-left text-xs"
+        >
+          <span className="flex items-center gap-2 font-semibold text-foreground">
+            <Sparkles size={14} className="text-primary shrink-0" />
+            Add a Back print for just <span className="text-primary font-bold">+₹100</span> (₹999 total)!
+          </span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-primary shrink-0">
+            Switch to Back →
+          </span>
+        </button>
+      )}
+
+      {/* Optional Add-ons Summary Chips (Group paired L+R sleeves into one chip) */}
+      {layers.some((l) => l.layerType === 'ADDON') && (
+        <div className="flex flex-wrap gap-1.5">
+          {layers
+            .filter((l) => l.layerType === 'ADDON')
+            .filter((l, idx, arr) => {
+              if (l.placementKey !== 'right_sleeve') return true
+              return !arr.some((other) => other.placementKey === 'left_sleeve')
+            })
+            .map((layer) => {
+              const isSleeve = layer.placementKey === 'left_sleeve' || layer.placementKey === 'right_sleeve'
+              return (
+                <span
+                  key={layer.uid}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-border bg-card text-[11px]"
+                >
+                  <span className="font-bold text-primary">+</span>
+                  <span className="truncate max-w-[170px]">{layer.title}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isSleeve) {
+                        layers
+                          .filter(
+                            (l) =>
+                              l.layerType === 'ADDON' &&
+                              (l.placementKey === 'left_sleeve' || l.placementKey === 'right_sleeve')
+                          )
+                          .forEach((l) => onRemoveLayer(l.uid))
+                      } else {
+                        onRemoveLayer(layer.uid)
+                      }
+                    }}
+                    aria-label={`Remove ${layer.title}`}
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              )
+            })}
         </div>
       )}
     </div>

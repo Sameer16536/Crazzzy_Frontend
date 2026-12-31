@@ -61,7 +61,7 @@ export function BuilderWorkspace() {
 
   // Preview & Layers
   const [activeSide, setActiveSide] = useState<'FRONT' | 'BACK'>('FRONT')
-  const [compactMobile, setCompactMobile] = useState(false)
+  const [compactMobile, setCompactMobile] = useState(true)
   const [layers, setLayers] = useState<CanvasLayer[]>([])
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
 
@@ -566,15 +566,17 @@ export function BuilderWorkspace() {
 
   const handleApplyCustomUpload = (
     upload: CustomUploadResponse,
-    _placementKey?: string,
+    placementKey?: string,
     acceptedDisclaimer?: boolean
   ) => {
     if (!activeProduct) return
     if (acceptedDisclaimer) setDisclaimerAccepted(true)
-    const targetKey = activeSide === 'BACK' ? 'back_centre' : 'front_centre'
+    const targetSide: 'FRONT' | 'BACK' =
+      placementKey === 'back_centre' ? 'BACK' : placementKey === 'front_centre' ? 'FRONT' : activeSide
+    const targetKey = targetSide === 'BACK' ? 'back_centre' : 'front_centre'
     const zone =
       activePrintZones.find((z) => z.placementKey === targetKey) ||
-      activePrintZones.find((z) => z.side === activeSide)
+      activePrintZones.find((z) => z.side === targetSide)
     if (!zone) return
 
     const uploadAspect = upload.widthPx / Math.max(1, upload.heightPx)
@@ -590,7 +592,7 @@ export function BuilderWorkspace() {
     h = Math.min(zone.normHeight, h)
 
     const customLayer: CanvasLayer = {
-      uid: `custom_${activeSide}_${upload.id}`,
+      uid: `custom_${targetSide}_${upload.id}`,
       layerType: 'CUSTOM_UPLOAD',
       title: upload.originalFilename,
       previewUrl: upload.previewUrl,
@@ -608,9 +610,10 @@ export function BuilderWorkspace() {
     }
 
     setLayers((prev) => [
-      ...prev.filter((l) => !(l.side === activeSide && l.layerType !== 'ADDON')),
+      ...prev.filter((l) => !(l.side === targetSide && l.layerType !== 'ADDON')),
       customLayer,
     ])
+    setActiveSide(targetSide)
   }
 
   const handleAddToCart = async (mode: 'update' | 'new' = 'new') => {

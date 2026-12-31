@@ -276,10 +276,10 @@ export function TshirtPreviewCanvas({
   }, [])
 
   return (
-    <div className="space-y-3 font-[var(--font-body)]">
-      {/* Studio Top Bar: Side Switch + Upload + Reset */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex border border-border bg-card p-1">
+    <div className="space-y-2.5 font-[var(--font-body)]">
+      {/* Row 1: Side Switch + Expand/Compact (mobile) + Reset */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="inline-flex border border-border bg-card p-0.5 shrink-0">
           {(['FRONT', 'BACK'] as const).map((side) => {
             const active = activeSide === side
             const hasDesign = side === 'FRONT' ? Boolean(frontMainLayer) : Boolean(backMainLayer)
@@ -288,7 +288,7 @@ export function TshirtPreviewCanvas({
                 key={side}
                 type="button"
                 onClick={() => onSwitchSide(side)}
-                className={`px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-all inline-flex items-center gap-1.5 ${
+                className={`px-3.5 sm:px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-all inline-flex items-center gap-1.5 whitespace-nowrap ${
                   active
                     ? 'bg-primary text-primary-foreground'
                     : 'text-muted-foreground hover:text-foreground'
@@ -307,67 +307,73 @@ export function TshirtPreviewCanvas({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
-          {onJumpToAddons && (
-            <button
-              type="button"
-              onClick={onJumpToAddons}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-primary/50 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors"
-            >
-              <Sparkles size={13} />
-              Logos &amp; Sleeves
-            </button>
-          )}
-          {customUploadEnabled && onOpenCustomUpload && (
-            <button
-              type="button"
-              onClick={onOpenCustomUpload}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-border hover:border-primary text-foreground hover:text-primary text-xs font-semibold transition-colors bg-card"
-            >
-              <Upload size={13} />
-              Custom
-            </button>
-          )}
+        <div className="flex items-center gap-1.5 shrink-0">
           {layers.length > 0 && (
             <button
               type="button"
               onClick={onResetAll}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 text-xs font-semibold transition-colors bg-card"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 text-xs font-semibold transition-colors bg-card whitespace-nowrap"
             >
               <RotateCcw size={13} />
-              Reset
+              <span>Reset</span>
             </button>
           )}
           {onToggleCompactMobile && (
             <button
               type="button"
               onClick={onToggleCompactMobile}
-              className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 border border-border bg-card text-xs font-semibold text-muted-foreground"
+              className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 border border-border bg-card text-xs font-semibold text-muted-foreground whitespace-nowrap"
             >
               {compactMobile ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
-              {compactMobile ? 'Expand' : 'Compact'}
+              <span>{compactMobile ? 'Expand' : 'Compact'}</span>
             </button>
           )}
         </div>
       </div>
+
+      {/* Row 2: Unified Single-Line Action Strip (Logos & Sleeves + Custom Upload) */}
+      {(onJumpToAddons || (customUploadEnabled && onOpenCustomUpload)) && (
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+          {onJumpToAddons && (
+            <button
+              type="button"
+              onClick={onJumpToAddons}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 border border-primary/50 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <Sparkles size={13} className="shrink-0" />
+              <span>Logos &amp; Sleeves</span>
+            </button>
+          )}
+          {customUploadEnabled && onOpenCustomUpload && (
+            <button
+              type="button"
+              onClick={onOpenCustomUpload}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 border border-border hover:border-primary text-foreground hover:text-primary text-xs font-semibold transition-colors bg-card whitespace-nowrap"
+            >
+              <Upload size={13} className="shrink-0" />
+              <span>Upload Art</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Studio Garment Stage */}
       <div className="relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
         <div
           ref={containerRef}
           className={`w-full aspect-[3/4] select-none transition-all ${
-            compactMobile ? 'max-w-[210px] sm:max-w-[260px]' : 'max-w-[440px]'
+            compactMobile ? 'max-w-[155px] sm:max-w-[200px] lg:max-w-[440px]' : 'max-w-[340px] lg:max-w-[440px]'
           }`}
         />
-        <span className="absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
+        <span className="hidden sm:inline-block absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
           {activeSide} View
         </span>
       </div>
 
-      {/* Simple Auto-Saved Side Status Pills */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      {/* Unified Side Status Pills (Always 2 columns side-by-side) */}
+      <div className="grid grid-cols-2 gap-2">
         <div
-          className={`flex items-center justify-between gap-2 px-3 py-2 border text-xs transition-all ${
+          className={`flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 border text-xs transition-all min-w-0 ${
             activeSide === 'FRONT'
               ? 'border-primary bg-primary/10'
               : 'border-border bg-card hover:border-primary/40'
@@ -376,13 +382,13 @@ export function TshirtPreviewCanvas({
           <button
             type="button"
             onClick={() => onSwitchSide('FRONT')}
-            className="flex-1 text-left truncate"
+            className="flex-1 text-left truncate min-w-0"
           >
-            <span className="font-bold uppercase text-[10px] tracking-wider text-primary mr-1.5">
+            <span className="font-bold uppercase text-[10px] tracking-wider text-primary mr-1">
               Front:
             </span>
             <span className="font-medium text-foreground">
-              {frontMainLayer ? frontMainLayer.title : 'Pick design below'}
+              {frontMainLayer ? frontMainLayer.title : 'Empty'}
             </span>
           </button>
           {frontMainLayer && (
@@ -392,13 +398,13 @@ export function TshirtPreviewCanvas({
               aria-label="Clear front design"
               className="p-0.5 text-muted-foreground hover:text-destructive shrink-0"
             >
-              <X size={14} />
+              <X size={13} />
             </button>
           )}
         </div>
 
         <div
-          className={`flex items-center justify-between gap-2 px-3 py-2 border text-xs transition-all ${
+          className={`flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 border text-xs transition-all min-w-0 ${
             activeSide === 'BACK'
               ? 'border-primary bg-primary/10'
               : 'border-border bg-card hover:border-primary/40'
@@ -407,17 +413,15 @@ export function TshirtPreviewCanvas({
           <button
             type="button"
             onClick={() => onSwitchSide('BACK')}
-            className="flex-1 text-left truncate"
+            className="flex-1 text-left truncate min-w-0"
           >
-            <span className="font-bold uppercase text-[10px] tracking-wider text-primary mr-1.5">
+            <span className="font-bold uppercase text-[10px] tracking-wider text-primary mr-1">
               Back:
             </span>
             {backMainLayer ? (
               <span className="font-medium text-foreground">{backMainLayer.title}</span>
             ) : (
-              <span className="text-muted-foreground inline-flex items-center gap-1">
-                <Plus size={11} /> Add Back (+₹100)
-              </span>
+              <span className="text-muted-foreground whitespace-nowrap">+₹100</span>
             )}
           </button>
           {backMainLayer && (
@@ -427,32 +431,35 @@ export function TshirtPreviewCanvas({
               aria-label="Clear back design"
               className="p-0.5 text-muted-foreground hover:text-destructive shrink-0"
             >
-              <X size={14} />
+              <X size={13} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Prominent +₹100 Two-Side Print Prompt */}
+      {/* Prominent +₹100 Two-Side Print Prompt (hidden when compact on mobile to save vertical space) */}
       {frontMainLayer && !backMainLayer && activeSide === 'FRONT' && (
         <button
           type="button"
           onClick={() => onSwitchSide('BACK')}
-          className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-primary/10 border border-primary/40 hover:bg-primary/15 transition-colors text-left text-xs"
+          className={`${
+            compactMobile ? 'hidden lg:flex' : 'flex'
+          } w-full items-center justify-between gap-3 px-3.5 py-2.5 bg-primary/10 border border-primary/40 hover:bg-primary/15 transition-colors text-left text-xs`}
         >
-          <span className="flex items-center gap-2 font-semibold text-foreground">
-            <Sparkles size={14} className="text-primary shrink-0" />
-            Add a Back print for just <span className="text-primary font-bold">+₹100</span> (₹999 total)!
+          <span className="flex-1 min-w-0 font-semibold text-foreground leading-snug">
+            <Sparkles size={13} className="inline text-primary mr-1.5 -mt-0.5" />
+            Add a Back print for <strong className="text-primary whitespace-nowrap">+₹100</strong>{' '}
+            <span className="text-muted-foreground font-normal whitespace-nowrap">(₹999 total)</span>
           </span>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-primary shrink-0">
-            Switch to Back →
+          <span className="text-[11px] font-bold uppercase tracking-wider text-primary whitespace-nowrap shrink-0">
+            Add Back →
           </span>
         </button>
       )}
 
-      {/* Optional Add-ons Summary Chips (Group paired L+R sleeves into one chip) */}
+      {/* Optional Add-ons Summary Chips (wrapped cleanly, hidden on compact mobile header and shown in add-on panel) */}
       {layers.some((l) => l.layerType === 'ADDON') && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className={`${compactMobile ? 'hidden lg:flex' : 'flex'} flex-wrap gap-1.5`}>
           {layers
             .filter((l) => l.layerType === 'ADDON')
             .filter((l, idx, arr) => {
@@ -464,10 +471,10 @@ export function TshirtPreviewCanvas({
               return (
                 <span
                   key={layer.uid}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-border bg-card text-[11px]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-border bg-card text-[11px] max-w-full"
                 >
-                  <span className="font-bold text-primary">+</span>
-                  <span className="truncate max-w-[170px]">{layer.title}</span>
+                  <span className="font-bold text-primary shrink-0">+</span>
+                  <span className="truncate">{layer.title}</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -484,7 +491,7 @@ export function TshirtPreviewCanvas({
                       }
                     }}
                     aria-label={`Remove ${layer.title}`}
-                    className="text-muted-foreground hover:text-destructive"
+                    className="text-muted-foreground hover:text-destructive shrink-0"
                   >
                     <X size={12} />
                   </button>

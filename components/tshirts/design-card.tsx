@@ -54,8 +54,8 @@ export function DesignCard({ design, isSelected, onSelect }: DesignCardProps) {
         )}
       </div>
 
-      <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
-        <p className="text-xs font-semibold text-foreground line-clamp-2 leading-snug">
+      <div className="p-2.5 sm:p-3 space-y-1 flex-1 flex flex-col justify-between">
+        <p className="text-xs font-semibold text-foreground truncate" title={design.title}>
           {design.title}
         </p>
         <div className="flex items-center justify-between pt-1 gap-2">

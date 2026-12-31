@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { Upload, AlertTriangle, CheckCircle2, Loader2, Info } from 'lucide-react'
 import {
@@ -42,12 +42,20 @@ export function CustomUploadModal({
   onApplyUpload,
 }: CustomUploadModalProps) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const [uploadSide, setUploadSide] = useState<'FRONT' | 'BACK'>(activeSide)
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState<CustomUploadResponse | null>(null)
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const targetPlacementKey = activeSide === 'BACK' ? 'back_centre' : 'front_centre'
+  useEffect(() => {
+    if (open) {
+      setUploadSide(activeSide)
+      setErrorMsg(null)
+    }
+  }, [open, activeSide])
+
+  const targetPlacementKey = uploadSide === 'BACK' ? 'back_centre' : 'front_centre'
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -99,11 +107,34 @@ export function CustomUploadModal({
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="uppercase tracking-wider text-sm font-black">
-            Upload Artwork for {activeSide}
+            Upload Custom Artwork
           </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
+          {/* Freedom to choose Front or Back directly inside modal */}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
+              Apply Custom Artwork To
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              {(['FRONT', 'BACK'] as const).map((side) => (
+                <button
+                  key={side}
+                  type="button"
+                  onClick={() => setUploadSide(side)}
+                  className={`py-2 px-3 border text-xs font-bold uppercase tracking-wider transition-all ${
+                    uploadSide === side
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-card text-muted-foreground border-border hover:text-foreground'
+                  }`}
+                >
+                  {side} {side === 'BACK' ? '(₹999 w/ Front)' : ''}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div
             onClick={() => !uploading && fileRef.current?.click()}
             className="border-2 border-dashed border-border hover:border-primary/60 p-6 text-center cursor-pointer transition-colors bg-muted/20"
@@ -127,7 +158,7 @@ export function CustomUploadModal({
                   Tap to upload PNG (transparent recommended) or JPG
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Max {config.maxUploadSizeMb} MB · Automatically fitted to the {activeSide.toLowerCase()} print area
+                  Max {config.maxUploadSizeMb} MB · Automatically fitted to the {uploadSide.toLowerCase()} print area
                 </p>
               </div>
             )}
@@ -208,7 +239,7 @@ export function CustomUploadModal({
             className="w-full py-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-xs disabled:opacity-40 inline-flex items-center justify-center gap-2"
           >
             <CheckCircle2 size={15} />
-            Apply to {activeSide}
+            Apply to {uploadSide}
           </button>
         </div>
       </DialogContent>

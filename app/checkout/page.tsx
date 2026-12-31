@@ -5,13 +5,14 @@ import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { Navbar } from '@/components/navbar'
 import { useAppDispatch, useAppSelector } from '@/lib/store/hooks'
-import { clearCart, calculateComboOffer, calculateProductOffers } from '@/lib/store/slices/cart-slice'
+import { clearCart, calculateComboOffer, calculateProductOffers, type CartItem } from '@/lib/store/slices/cart-slice'
 import { useCatalog } from '@/lib/catalog/catalog-context'
 import { api } from '@/lib/api-client'
 import { openRazorpay } from '@/lib/razorpay'
 import { toast } from 'sonner'
 import { Loader2, CreditCard, ChevronRight, CheckCircle2, ShieldCheck, Phone, Tag, X } from 'lucide-react'
 import { useAuth } from '@/lib/auth/auth-context'
+import { CustomTshirtThumbnail, CustomTshirtPreviewModal } from '@/components/tshirts/custom-design-preview'
 
 export default function CheckoutPage() {
   const router = useRouter()
@@ -24,6 +25,7 @@ export default function CheckoutPage() {
   const [showNewAddressForm, setShowNewAddressForm] = useState(false)
   const [loading, setLoading] = useState(false)
   const [fetchingAddresses, setFetchingAddresses] = useState(false)
+  const [previewItem, setPreviewItem] = useState<CartItem | null>(null)
   const redirectingToSuccess = useRef(false)
 
   // Phone number is mandatory per backend validation
@@ -155,6 +157,7 @@ export default function CheckoutPage() {
           productId: Number(i.productId),
           quantity: i.quantity,
           variantId: i.variantId ? Number(i.variantId) : undefined,
+          configurationId: i.configurationId || undefined,
         })),
         addressId: selectedAddressId, // Already a number
         phoneNumber: phoneNumber.replace(/\s+/g, ''),
@@ -533,18 +536,36 @@ export default function CheckoutPage() {
               <h3 className="font-black uppercase tracking-[0.2em] text-xs border-b border-border/50 pb-6 text-foreground">Order Summary</h3>
 
               <div className="space-y-4 max-h-60 overflow-y-auto">
-                {items.map((item) => (
-                  <div key={`${item.productId}-${item.variantId || 'base'}`} className="flex gap-4">
-                    <div className="relative w-16 h-16 bg-background border border-border shrink-0 p-3">
-                      <Image src={item.image || '/placeholder.jpg'} alt={item.name} fill className="object-contain" />
-                      <span className="absolute -top-2 -right-2 bg-primary text-black w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-full border-2 border-background shadow-lg">
-                        {item.quantity}
-                      </span>
-                    </div>
+                {items.map((item, idx) => (
+                  <div key={`${item.productId}-${item.variantId || 'base'}-${item.configurationId || 'std'}-${idx}`} className="flex gap-4">
+                    {item.configurationId ? (
+                      <div className="relative shrink-0">
+                        <CustomTshirtThumbnail
+                          frontImage={item.image}
+                          backImage={item.backImage}
+                          layers={item.customizationLayers}
+                          alt={item.name}
+                          onClick={() => setPreviewItem(item)}
+                          className="w-16"
+                        />
+                        <span className="absolute -top-2 -right-2 bg-primary text-black w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-full border-2 border-background shadow-lg pointer-events-none">
+                          {item.quantity}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="relative w-16 h-16 bg-background border border-border shrink-0 p-3">
+                        <Image src={item.image || '/placeholder.jpg'} alt={item.name} fill className="object-contain" />
+                        <span className="absolute -top-2 -right-2 bg-primary text-black w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-full border-2 border-background shadow-lg">
+                          {item.quantity}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold uppercase tracking-tight truncate text-foreground">{item.name}</p>
-                      {item.variantName && (
-                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground mt-0.5">{item.variantName}</p>
+                      {(item.customizationSummary || item.variantName) && (
+                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground mt-0.5 truncate">
+                          {item.customizationSummary || item.variantName}
+                        </p>
                       )}
                       <p className="text-[10px] text-muted-foreground mt-1 font-mono">₹{item.price.toLocaleString('en-IN')}</p>
                     </div>
@@ -658,6 +679,17 @@ export default function CheckoutPage() {
 
         </div>
       </div>
+
+      <CustomTshirtPreviewModal
+        open={Boolean(previewItem)}
+        onOpenChange={(open) => !open && setPreviewItem(null)}
+        title={previewItem?.name || 'Custom T-Shirt Preview'}
+        subtitle={previewItem?.variantName || previewItem?.customizationSummary}
+        frontImage={previewItem?.image}
+        backImage={previewItem?.backImage}
+        layers={previewItem?.customizationLayers || []}
+        configurationId={previewItem?.configurationId}
+      />
     </div>
   )
 }

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { X, LayoutDashboard, Package, ShoppingCart, Users, Settings, LogOut, ExternalLink, ShieldCheck, Ticket, Star, Zap, Tags, Gift, Sparkles, Clapperboard } from 'lucide-react'
+import { X, LayoutDashboard, Package, ShoppingCart, Users, Settings, LogOut, ExternalLink, ShieldCheck, Ticket, Star, Zap, Tags, Gift, Sparkles, Clapperboard, Shirt } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/lib/auth/auth-context'
 
@@ -18,6 +18,7 @@ export function AdminSidebar({ open, onOpenChange }: AdminSidebarProps) {
 
   const navItems = [
     { label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
+    { label: 'T-Shirt Builder', href: '/admin/tshirts', icon: Shirt },
     { label: 'Products', href: '/admin/products', icon: Package },
     { label: 'Categories', href: '/admin/categories', icon: Tags },
     { label: 'Featured', href: '/admin/featured', icon: Star },

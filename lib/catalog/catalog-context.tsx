@@ -55,6 +55,7 @@ export type CatalogProduct = {
   featured?: boolean
   dealOfTheDay?: boolean
   dealEndTime?: string | null
+  isCustomizable?: boolean
   slug: string
   variants?: {
     id: number
@@ -114,6 +115,16 @@ const API_BASE = (process.env.NEXT_PUBLIC_API_URL || '').startsWith('/')
 export function resolveImageUrl(url: string | null | undefined): string {
   if (!url) return '/placeholder.jpg'
 
+  // Frontend local static assets in /public must never be prefixed with backend API_BASE
+  if (
+    url.startsWith('/mockups/') ||
+    url.startsWith('/wall-mockup') ||
+    url.startsWith('/logo') ||
+    url.startsWith('/placeholder')
+  ) {
+    return url
+  }
+
   let finalUrl = url;
   if (!(url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:'))) {
     const base = API_BASE.endsWith('/') ? API_BASE.slice(0, -1) : API_BASE
@@ -170,6 +181,11 @@ const CATEGORY_DESIGN_DATA: Record<string, { color: string, description: string,
     color: '#8b5cf6',
     description: 'Curated décor for modern spaces',
     imageOverride: 'https://res.cloudinary.com/dirjsc8qf/image/upload/v1777186738/crazzzy/asthetic-items/xnveesel3xupchpbnmai.webp'
+  },
+  'custom-tshirts': {
+    color: '#d4af37',
+    description: 'Design your own oversized & regular tees',
+    imageOverride: '/mockups/tshirts/oversized-black-front.png'
   },
 }
 
@@ -314,6 +330,7 @@ export function CatalogProvider({ children }: { children: React.ReactNode }) {
         featured: p.isFeatured,
         dealOfTheDay: p.isDealOfTheDay,
         dealEndTime: p.dealEndTime ? new Date(p.dealEndTime).toISOString() : null,
+        isCustomizable: Boolean(p.isCustomizable),
         slug: p.slug,
         variants: p.variants,
       }))

@@ -48,6 +48,7 @@ export function CartSync() {
           const localItems = cartItems.map(item => ({
             productId: item.productId,
             variantId: item.variantId,
+            configurationId: item.configurationId,
             quantity: item.quantity
           }))
           
@@ -55,16 +56,47 @@ export function CartSync() {
           
           if (res.success && res.cart?.items) {
             // Map DB items back to CartItem format
-            const mergedItems: CartItem[] = res.cart.items.map((dbItem: any) => ({
-              productId: String(dbItem.productId),
-              variantId: dbItem.productVariantId || undefined,
-              name: dbItem.product?.title || 'Unknown Product',
-              image: dbItem.product?.imageUrl || undefined,
-              price: dbItem.variant ? Number(dbItem.product.price) + Number(dbItem.variant.additionalPrice) : Number(dbItem.product?.price || 0),
-              quantity: dbItem.quantity,
-              categorySlug: dbItem.product?.category?.slug,
-              variantName: dbItem.variant?.variantName
-            }))
+            const mergedItems: CartItem[] = res.cart.items.map((dbItem: any) => {
+              const cfg = dbItem.configuration
+              if (cfg) {
+                return {
+                  productId: String(dbItem.productId),
+                  configurationId: cfg.id,
+                  name: dbItem.product?.title || 'Custom T-Shirt',
+                  variantName: `${cfg.color?.name || ''} · ${cfg.size?.name || ''}`.trim(),
+                  customizationSummary: `${cfg.color?.name || ''} · ${cfg.size?.name || ''} · ${(cfg.layers || []).length} print(s)`,
+                  customizationLayers: (cfg.layers || []).map((l: any) => ({
+                    label: l.design?.title || l.addon?.name || l.customUpload?.originalFilename || l.layerType,
+                    side: l.side,
+                    placementKey: l.placementKey,
+                    thumbnailUrl: l.design?.assets?.[0]?.thumbnailUrl || l.addon?.previewUrl || l.customUpload?.previewUrl,
+                    previewUrl: l.design?.assets?.[0]?.previewUrl || l.design?.assets?.[0]?.thumbnailUrl || l.addon?.previewUrl || l.customUpload?.previewUrl,
+                    normX: l.normX !== undefined ? Number(l.normX) : undefined,
+                    normY: l.normY !== undefined ? Number(l.normY) : undefined,
+                    normWidth: l.normWidth !== undefined ? Number(l.normWidth) : undefined,
+                    normHeight: l.normHeight !== undefined ? Number(l.normHeight) : undefined,
+                    rotationDeg: l.rotationDeg !== undefined ? Number(l.rotationDeg) : 0,
+                    physicalInches: l.physicalWidthInches && l.physicalHeightInches ? `${l.physicalWidthInches}x${l.physicalHeightInches} in` : undefined,
+                  })),
+                  image: cfg.frontPreviewUrl || dbItem.product?.imageUrl || undefined,
+                  backImage: cfg.backPreviewUrl || undefined,
+                  price: Number(cfg.computedUnitPrice || dbItem.product?.price || 0),
+                  quantity: dbItem.quantity,
+                  categorySlug: dbItem.product?.category?.slug,
+                  slug: dbItem.product?.slug,
+                }
+              }
+              return {
+                productId: String(dbItem.productId),
+                variantId: dbItem.productVariantId || undefined,
+                name: dbItem.product?.title || 'Unknown Product',
+                image: dbItem.product?.imageUrl || undefined,
+                price: dbItem.variant ? Number(dbItem.product.price) + Number(dbItem.variant.additionalPrice) : Number(dbItem.product?.price || 0),
+                quantity: dbItem.quantity,
+                categorySlug: dbItem.product?.category?.slug,
+                variantName: dbItem.variant?.variantName
+              }
+            })
             
             dispatch(setCartItems(mergedItems))
             localStorage.removeItem(CART_STORAGE_KEY) // Clear local storage since it's in DB now
@@ -107,6 +139,7 @@ export function CartSync() {
           const localItems = cartItems.map(item => ({
             productId: item.productId,
             variantId: item.variantId,
+            configurationId: item.configurationId,
             quantity: item.quantity
           }))
           await api.post('/cart/sync', { items: localItems })

@@ -161,6 +161,7 @@ export default function ProductPage() {
               inStock: p.stock > 0,
               soldOut: p.stock === 0,
               featured: p.isFeatured,
+              isCustomizable: Boolean(p.isCustomizable),
               slug: p.slug,
               variants: p.variants,
             }
@@ -267,6 +268,8 @@ export default function ProductPage() {
     parentCategory?.slug === 'wall-posters' ||
     category?.name?.toLowerCase().includes('poster') ||
     parentCategory?.name?.toLowerCase().includes('poster')
+
+  const isCustomTee = Boolean(product.isCustomizable || product.categorySlug === 'custom-tshirts')
 
   const primaryImage = product.images?.[0] || product.imageUrl || '/placeholder.jpg'
 
@@ -677,6 +680,43 @@ export default function ProductPage() {
             )}
 
             <div className="space-y-4 pt-4">
+              {isCustomTee ? (
+                <div className="space-y-5">
+                  <div className="border border-primary/30 bg-primary/5 p-5 space-y-2 text-xs">
+                    <p className="font-black uppercase tracking-widest text-primary">
+                      Custom Studio Product
+                    </p>
+                    <p className="text-muted-foreground leading-relaxed">
+                      Pick your color, size, front/back designs, sleeve &amp; chest logo add-ons, or upload your own artwork in the interactive T-Shirt Studio.
+                    </p>
+                    <div className="flex flex-wrap gap-3 pt-1 font-mono text-[11px] text-foreground">
+                      <span>1-Side Print: ₹{basePrice}</span>
+                      <span>·</span>
+                      <span>2-Side Print: ₹{basePrice + 100}</span>
+                      <span>·</span>
+                      <span>Logo Add-on: +₹70</span>
+                    </div>
+                  </div>
+                  <div className="flex gap-4">
+                    <Link
+                      href={`/tshirts?product=${product.slug}`}
+                      className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-black py-5 uppercase tracking-[0.2em] text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-3"
+                    >
+                      Customize &amp; Select Size →
+                    </Link>
+                    <button
+                      onClick={() => product && toggleWishlist(String(product.id))}
+                      className={`
+                        p-5 border transition-all duration-300
+                        ${isWishlisted ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground hover:border-foreground/30'}
+                      `}
+                    >
+                      <Heart size={20} className={isWishlisted ? 'fill-current' : ''} />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+              <>
               {product.inStock && (
                 <div className="flex items-center gap-6 mb-8">
                   <div className="flex items-center border border-border bg-muted overflow-hidden">
@@ -735,6 +775,8 @@ export default function ProductPage() {
                   <Heart size={20} className={isWishlisted ? 'fill-current' : ''} />
                 </button>
               </div>
+              </>
+              )}
             </div>
 
             <div className="pt-10 grid grid-cols-2 sm:grid-cols-3 gap-8 border-t border-border">

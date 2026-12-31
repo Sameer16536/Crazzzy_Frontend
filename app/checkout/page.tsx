@@ -155,6 +155,7 @@ export default function CheckoutPage() {
           productId: Number(i.productId),
           quantity: i.quantity,
           variantId: i.variantId ? Number(i.variantId) : undefined,
+          configurationId: i.configurationId || undefined,
         })),
         addressId: selectedAddressId, // Already a number
         phoneNumber: phoneNumber.replace(/\s+/g, ''),
@@ -533,8 +534,8 @@ export default function CheckoutPage() {
               <h3 className="font-black uppercase tracking-[0.2em] text-xs border-b border-border/50 pb-6 text-foreground">Order Summary</h3>
 
               <div className="space-y-4 max-h-60 overflow-y-auto">
-                {items.map((item) => (
-                  <div key={`${item.productId}-${item.variantId || 'base'}`} className="flex gap-4">
+                {items.map((item, idx) => (
+                  <div key={`${item.productId}-${item.variantId || 'base'}-${item.configurationId || 'std'}-${idx}`} className="flex gap-4">
                     <div className="relative w-16 h-16 bg-background border border-border shrink-0 p-3">
                       <Image src={item.image || '/placeholder.jpg'} alt={item.name} fill className="object-contain" />
                       <span className="absolute -top-2 -right-2 bg-primary text-black w-5 h-5 flex items-center justify-center text-[10px] font-bold rounded-full border-2 border-background shadow-lg">
@@ -543,8 +544,10 @@ export default function CheckoutPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold uppercase tracking-tight truncate text-foreground">{item.name}</p>
-                      {item.variantName && (
-                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground mt-0.5">{item.variantName}</p>
+                      {(item.customizationSummary || item.variantName) && (
+                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground mt-0.5 truncate">
+                          {item.customizationSummary || item.variantName}
+                        </p>
                       )}
                       <p className="text-[10px] text-muted-foreground mt-1 font-mono">₹{item.price.toLocaleString('en-IN')}</p>
                     </div>

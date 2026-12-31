@@ -5,6 +5,15 @@ export type CartItem = {
   productId: string
   variantId?: number
   variantName?: string
+  configurationId?: string
+  customizationSummary?: string
+  customizationLayers?: {
+    label: string
+    side: string
+    placementKey: string
+    thumbnailUrl?: string
+    physicalInches?: string
+  }[]
   name: string
   image?: string
   price: number
@@ -44,12 +53,18 @@ const initialState: CartState = {
   lastUpdatedAt: null,
 }
 
+function isSameCartLine(
+  a: CartItem,
+  b: { productId: string; variantId?: number; bundleId?: string | number; configurationId?: string }
+) {
+  if (a.configurationId || b.configurationId) {
+    return Boolean(a.configurationId && b.configurationId && a.configurationId === b.configurationId)
+  }
+  return a.productId === b.productId && a.variantId === b.variantId && a.bundleId === b.bundleId
+}
+
 function upsertItem(items: CartItem[], next: Omit<CartItem, 'quantity'> & { quantity?: number }) {
-  const idx = items.findIndex((i) => 
-    i.productId === next.productId && 
-    i.variantId === next.variantId &&
-    i.bundleId === next.bundleId
-  )
+  const idx = items.findIndex((i) => isSameCartLine(i, next))
   const addQty = next.quantity ?? 1
   if (idx === -1) {
     items.push({ ...next, quantity: Math.max(1, addQty) })
@@ -74,10 +89,10 @@ export const cartSlice = createSlice({
       upsertItem(state.items, action.payload)
       state.lastUpdatedAt = Date.now()
     },
-    setQuantity(state, action: PayloadAction<{ productId: string; variantId?: number; bundleId?: string | number; quantity: number }>) {
-      const { productId, variantId, bundleId, quantity } = action.payload;
+    setQuantity(state, action: PayloadAction<{ productId: string; variantId?: number; bundleId?: string | number; configurationId?: string; quantity: number }>) {
+      const { productId, variantId, bundleId, configurationId, quantity } = action.payload;
       const itemIndex = state.items.findIndex((i) => 
-        i.productId === productId && i.variantId === variantId && i.bundleId === bundleId
+        isSameCartLine(i, { productId, variantId, bundleId, configurationId })
       )
       if (itemIndex === -1) return
       
@@ -106,10 +121,10 @@ export const cartSlice = createSlice({
       }
       state.lastUpdatedAt = Date.now()
     },
-    removeFromCart(state, action: PayloadAction<{ productId: string; variantId?: number; bundleId?: string | number }>) {
-      const { productId, variantId, bundleId } = action.payload;
+    removeFromCart(state, action: PayloadAction<{ productId: string; variantId?: number; bundleId?: string | number; configurationId?: string }>) {
+      const { productId, variantId, bundleId, configurationId } = action.payload;
       const itemIndex = state.items.findIndex((i) => 
-        i.productId === productId && i.variantId === variantId && i.bundleId === bundleId
+        isSameCartLine(i, { productId, variantId, bundleId, configurationId })
       )
       if (itemIndex === -1) return
       
@@ -216,7 +231,7 @@ export function calculateComboOffer(
   const groupMap: Record<string, { totalQuantity: number, items: CartItem[], offer: CategoryOffer }> = {}
 
   for (const item of items) {
-    if (item.bundleId) continue
+    if (item.bundleId || item.configurationId) continue
     
     // Find matching offer (including inheritance)
     const offer = getOfferForCategory(item.categorySlug)
@@ -312,7 +327,7 @@ export function calculateProductOffers(
   for (const offer of activeOffers) {
     const triggerId = String(offer.productId)
     // Find trigger items in cart (excluding fixed bundles)
-    const triggerItems = items.filter(item => item.productId === triggerId && !item.bundleId)
+    const triggerItems = items.filter(item => item.productId === triggerId && !item.bundleId && !item.configurationId)
     const triggerQty = triggerItems.reduce((sum, item) => sum + item.quantity, 0)
 
     let freeProductIds: number[] = []
@@ -372,7 +387,7 @@ export function calculateProductOffers(
 
       for (const freeIdNum of freeProductIds) {
         const freeId = String(freeIdNum)
-        const freeItems = items.filter(item => item.productId === freeId && !item.bundleId)
+        const freeItems = items.filter(item => item.productId === freeId && !item.bundleId && !item.configurationId)
         const freeQtyInCart = freeItems.reduce((sum, item) => sum + item.quantity, 0)
 
         // If trigger is bought but free product not in cart (or not enough units), suggest adding it

@@ -179,6 +179,92 @@ export default function OrderDetailsPage() {
                       <div>
                         <h3 className="text-sm font-black uppercase tracking-tight text-foreground">{item.product?.title}</h3>
                         <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-widest">Qty: {item.quantity}</p>
+                        {item.configurationSnapshot && (
+                          <div className="mt-3 space-y-1.5 border-t border-border/60 pt-2">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                              {item.configurationSnapshot.colorName} · {item.configurationSnapshot.sizeName}
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(item.configurationSnapshot.snapshotData?.layers || []).map((layer: any, idx: number) => (
+                                <div key={idx} className="text-[9px] px-2 py-1 bg-background border border-border rounded text-muted-foreground flex items-center gap-2">
+                                  <span>
+                                    {layer.side}: {layer.design?.title || layer.addon?.name || layer.customUpload?.originalFilename} ({layer.physicalWidthInches}×{layer.physicalHeightInches}&quot;)
+                                  </span>
+                                  {user?.role === 'ADMIN' && layer.customUpload?.id && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const token = localStorage.getItem('accessToken')
+                                        const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api'
+                                        const res = await fetch(`${baseUrl}/admin/builder/uploads/${layer.customUpload.id}/production`, {
+                                          headers: token ? { Authorization: `Bearer ${token}` } : {},
+                                        })
+                                        if (!res.ok) {
+                                          toast.error('Failed to download production file')
+                                          return
+                                        }
+                                        const blob = await res.blob()
+                                        const url = URL.createObjectURL(blob)
+                                        const a = document.createElement('a')
+                                        a.href = url
+                                        a.download = layer.customUpload.originalFilename || 'production-artwork.png'
+                                        a.click()
+                                        URL.revokeObjectURL(url)
+                                      }}
+                                      className="text-primary font-bold underline"
+                                    >
+                                      Download Raw
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                            {user?.role === 'ADMIN' && !item.configurationSnapshot.productionFlagged && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const reason = window.prompt('Enter reason for production dimension adjustment:')
+                                  if (!reason) return
+                                  try {
+                                    await api.patch(`/admin/builder/snapshots/${item.configurationSnapshot.id}/production-flag`, {
+                                      productionFlagged: true,
+                                      productionFlagReason: reason,
+                                    })
+                                    toast.success('Order flagged for customer production approval')
+                                    fetchOrderDetails()
+                                  } catch (err: any) {
+                                    toast.error(err.message || 'Failed to flag snapshot')
+                                  }
+                                }}
+                                className="text-[10px] font-bold text-amber-500 hover:underline uppercase"
+                              >
+                                Flag Production Tolerance Change
+                              </button>
+                            )}
+                            {item.configurationSnapshot.productionFlagged && !item.configurationSnapshot.customerApprovedAt && (
+                              <div className="mt-2 p-2.5 bg-yellow-500/10 border border-yellow-500/30 rounded text-[11px] space-y-2">
+                                <p className="font-bold text-yellow-600 dark:text-yellow-400">
+                                  Production Review Note: {item.configurationSnapshot.productionFlagReason || 'Print sizing adjusted within production tolerances.'}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await api.post(`/builder/orders/${order.id}/approve-production`, { snapshotId: item.configurationSnapshot.id })
+                                      toast.success('Production adjustment approved')
+                                      fetchOrderDetails()
+                                    } catch (err: any) {
+                                      toast.error(err.message || 'Failed to approve')
+                                    }
+                                  }}
+                                  className="px-3 py-1 bg-primary text-primary-foreground text-[10px] font-bold uppercase tracking-wider rounded"
+                                >
+                                  Approve Production Adjustment
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <p className="text-sm font-bold font-mono">₹{parseFloat(item.price).toLocaleString('en-IN')}</p>
                     </div>

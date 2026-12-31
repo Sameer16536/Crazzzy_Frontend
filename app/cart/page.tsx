@@ -146,10 +146,10 @@ export default function CartPage() {
                 const offerMeta = comboOffer.itemOffers[itemKey] || productOfferResult.itemOffers[itemKey]
 
                 return (
-                  <Card key={`${item.productId}-${item.variantId || 'base'}-${item.bundleId || 'none'}-${idx}`} className="p-4 sm:p-5">
+                  <Card key={`${item.productId}-${item.variantId || 'base'}-${item.configurationId || 'std'}-${item.bundleId || 'none'}-${idx}`} className="p-4 sm:p-5">
                     <div className="flex gap-4">
                       <Link 
-                        href={`/product/${item.slug || item.productId}`}
+                        href={item.configurationId ? '/tshirts' : `/product/${item.slug || item.productId}`}
                         className="relative size-20 sm:size-24 rounded-lg overflow-hidden bg-white border border-black/5 p-4 hover:opacity-80 transition-opacity cursor-pointer flex-shrink-0"
                       >
                         {item.image ? (
@@ -164,10 +164,25 @@ export default function CartPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <Link href={`/product/${item.slug || item.productId}`} className="font-semibold text-foreground truncate uppercase hover:text-primary transition-colors cursor-pointer block">
+                            <Link href={item.configurationId ? '/tshirts' : `/product/${item.slug || item.productId}`} className="font-semibold text-foreground truncate uppercase hover:text-primary transition-colors cursor-pointer block">
                               {item.name}
                             </Link>
-                            {item.variantName ? (
+                            {item.configurationId ? (
+                              <div className="mt-1 space-y-1">
+                                <p className="text-[10px] uppercase tracking-widest text-primary font-bold">
+                                  Custom Build · {item.variantName || item.customizationSummary}
+                                </p>
+                                {item.customizationLayers && item.customizationLayers.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                    {item.customizationLayers.map((layer, lIdx) => (
+                                      <span key={lIdx} className="text-[9px] px-2 py-0.5 rounded bg-muted border border-border text-muted-foreground">
+                                        {layer.side}: {layer.label}{layer.physicalInches ? ` (${layer.physicalInches})` : ''}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            ) : item.variantName ? (
                               <p className="text-[10px] uppercase tracking-widest text-muted-foreground mt-0.5">{item.variantName}</p>
                             ) : (
                               <p className="text-[10px] text-muted-foreground uppercase tracking-widest mt-1">Base Variant</p>
@@ -200,7 +215,7 @@ export default function CartPage() {
                               variant="ghost"
                               size="icon"
                               aria-label="Remove item"
-                              onClick={() => dispatch(removeFromCart({ productId: item.productId, variantId: item.variantId, bundleId: item.bundleId }))}
+                              onClick={() => dispatch(removeFromCart({ productId: item.productId, variantId: item.variantId, bundleId: item.bundleId, configurationId: item.configurationId }))}
                             >
                               <Trash2 />
                             </Button>
@@ -213,7 +228,7 @@ export default function CartPage() {
                               variant="ghost"
                               size="icon-sm"
                               aria-label="Decrease quantity"
-                              onClick={() => dispatch(setQuantity({ productId: item.productId, variantId: item.variantId, bundleId: item.bundleId, quantity: item.quantity - 1 }))}
+                              onClick={() => dispatch(setQuantity({ productId: item.productId, variantId: item.variantId, bundleId: item.bundleId, configurationId: item.configurationId, quantity: item.quantity - 1 }))}
                             >
                               <Minus />
                             </Button>
@@ -222,7 +237,7 @@ export default function CartPage() {
                               variant="ghost"
                               size="icon-sm"
                               aria-label="Increase quantity"
-                              onClick={() => dispatch(setQuantity({ productId: item.productId, variantId: item.variantId, bundleId: item.bundleId, quantity: item.quantity + 1 }))}
+                              onClick={() => dispatch(setQuantity({ productId: item.productId, variantId: item.variantId, bundleId: item.bundleId, configurationId: item.configurationId, quantity: item.quantity + 1 }))}
                             >
                               <Plus />
                             </Button>

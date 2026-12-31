@@ -268,6 +268,9 @@ export function Navbar() {
               </NavigationMenuList>
             </NavigationMenu>
 
+            <Link href="/tshirts" className="px-3 py-2 text-sm font-medium text-foreground hover:text-primary transition-colors whitespace-nowrap">
+              TSHIRTS
+            </Link>
             <Link href="/contact" className="px-3 py-2 text-sm font-medium text-foreground hover:text-primary transition-colors whitespace-nowrap">
               CONTACT
             </Link>
@@ -423,6 +426,13 @@ export function Navbar() {
                           className="block text-xs font-black uppercase tracking-[0.2em] text-muted-foreground hover:text-primary transition-colors"
                         >
                           EXPLORE ALL
+                        </Link>
+                        <Link 
+                          href="/tshirts" 
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="block text-xs font-black uppercase tracking-[0.2em] text-primary hover:opacity-80 transition-colors"
+                        >
+                          CUSTOM TSHIRTS
                         </Link>
                       </div>
 

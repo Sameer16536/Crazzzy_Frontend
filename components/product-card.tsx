@@ -34,6 +34,7 @@ interface ProductCardProps {
     inStock: boolean
     soldOut?: boolean
     limited?: boolean
+    isCustomizable?: boolean
     categoryId?: string
     /** Used for combo offer eligibility (e.g. 'wall-posters') */
     categorySlug?: string
@@ -79,9 +80,10 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
   const { wishlistIds, toggleWishlist } = useCatalog()
   
   const isWishlisted = wishlistIds.has(String(product.id))
+  const isCustomTee = Boolean(product.isCustomizable || product.categorySlug === 'custom-tshirts')
 
   return (
-    <Link href={`/product/${product.id}`}>
+    <Link href={isCustomTee ? `/tshirts?product=${product.slug}` : `/product/${product.id}`}>
       <motion.div
         className="group cursor-pointer h-full flex flex-col active:scale-[0.98] md:active:scale-100 transition-transform"
         initial={{ opacity: 0, y: 20 }}
@@ -250,6 +252,16 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
 
           {/* Add to Cart Button - Responsive */}
           <div ref={magneticRef} className="relative mt-auto">
+            {isCustomTee ? (
+              <motion.button
+                type="button"
+                className="w-full transition-all duration-200 flex items-center justify-center gap-2 cursor-interactive rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground shadow-sm hover:shadow-md h-9 md:h-12 text-[11px] md:text-sm font-semibold"
+                whileTap={{ scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 200, damping: 20 }}
+              >
+                <span>Customize Tee</span>
+              </motion.button>
+            ) : (
             <motion.button
               onClick={(e) => {
                 e.preventDefault()
@@ -320,6 +332,7 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
                 </>
               ) : 'Out of Stock'}</span>
             </motion.button>
+            )}
           </div>
         </div>
       </motion.div>

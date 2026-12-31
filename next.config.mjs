@@ -32,14 +32,19 @@ const nextConfig = {
     ],
   },
   async rewrites() {
+    const backendOrigin =
+      process.env.BACKEND_ORIGIN ||
+      (process.env.NODE_ENV === 'production'
+        ? 'https://crazzzybackend-production.up.railway.app'
+        : 'http://localhost:3000')
     return [
       {
         source: '/api-proxy/:path*',
-        destination: 'https://crazzzybackend-production.up.railway.app/api/:path*',
+        destination: `${backendOrigin}/api/:path*`,
       },
       {
         source: '/backend-static/:path*',
-        destination: 'https://crazzzybackend-production.up.railway.app/:path*',
+        destination: `${backendOrigin}/:path*`,
       },
     ]
   },

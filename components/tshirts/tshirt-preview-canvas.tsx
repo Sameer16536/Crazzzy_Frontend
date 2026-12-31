@@ -2,34 +2,34 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Konva from 'konva'
-import { RotateCcw, Trash2, Layers, Upload } from 'lucide-react'
-import type { CanvasLayer, PrintZone } from './types'
+import { Lock, Unlock, RotateCcw, Trash2, Upload, Check } from 'lucide-react'
+import type { CanvasLayer } from './types'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
 
 interface TshirtPreviewCanvasProps {
   mockupUrl: string | null
-  garmentHexColor: string
+  colorSlug?: string
   activeSide: 'FRONT' | 'BACK'
   onSwitchSide: (side: 'FRONT' | 'BACK') => void
+  frontLocked: boolean
+  backLocked: boolean
+  onToggleFrontLock: () => void
+  onToggleBackLock: () => void
   layers: CanvasLayer[]
-  selectedLayerUid: string | null
-  onSelectLayer: (uid: string | null) => void
-  onUpdateLayer: (uid: string, patch: Partial<CanvasLayer>) => void
   onRemoveLayer: (uid: string) => void
   onResetAll: () => void
   onOpenCustomUpload?: () => void
   customUploadEnabled: boolean
-  printZones: PrintZone[]
-  activePlacementKey: string
-  onSelectPlacementKey: (key: string) => void
 }
 
-const ASPECT_RATIO = 5 / 6 // width / height
+const ASPECT_RATIO = 3 / 4 // matches 900x1200 flat-lay studio mockups
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new window.Image()
-    img.crossOrigin = 'anonymous'
+    if (src.startsWith('http://') || src.startsWith('https://')) {
+      img.crossOrigin = 'anonymous'
+    }
     img.onload = () => resolve(img)
     img.onerror = (e) => reject(e)
     img.src = src
@@ -38,37 +38,41 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
 
 export function TshirtPreviewCanvas({
   mockupUrl,
-  garmentHexColor,
+  colorSlug = 'black',
   activeSide,
   onSwitchSide,
+  frontLocked,
+  backLocked,
+  onToggleFrontLock,
+  onToggleBackLock,
   layers,
-  selectedLayerUid,
-  onSelectLayer,
-  onUpdateLayer,
   onRemoveLayer,
   onResetAll,
   onOpenCustomUpload,
   customUploadEnabled,
-  printZones,
-  activePlacementKey,
-  onSelectPlacementKey,
 }: TshirtPreviewCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
-  const [stageSize, setStageSize] = useState({ width: 460, height: 552 })
+  const [stageSize, setStageSize] = useState({ width: 450, height: 600 })
   const [loadedTick, setLoadedTick] = useState(0)
 
-  const sideZones = printZones.filter((z) => z.side === activeSide)
-  const sideLayers = layers.filter((l) => l.side === activeSide)
-  const activeZone = sideZones.find((z) => z.placementKey === activePlacementKey) || sideZones[0]
+  const resolvedShirtSrc =
+    mockupUrl && !mockupUrl.includes('images.unsplash.com')
+      ? mockupUrl.startsWith('/mockups/')
+        ? mockupUrl
+        : resolveImageUrl(mockupUrl)
+      : `/mockups/tshirts/oversized-${colorSlug}-${activeSide.toLowerCase()}.png`
 
-  // Responsive container measurement
+  const sideLayers = layers.filter((l) => l.side === activeSide)
+  const hasFrontDesign = layers.some((l) => l.side === 'FRONT' && l.layerType !== 'ADDON')
+  const hasBackDesign = layers.some((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
+
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
     const update = () => {
-      const w = Math.max(280, Math.min(540, el.clientWidth))
+      const w = Math.max(260, Math.min(520, el.clientWidth))
       const h = Math.round(w / ASPECT_RATIO)
       setStageSize({ width: w, height: h })
     }
@@ -78,10 +82,8 @@ export function TshirtPreviewCanvas({
     return () => obs.disconnect()
   }, [])
 
-  // Preload images needed for current view
   useEffect(() => {
-    const urls = new Set<string>()
-    if (mockupUrl) urls.add(resolveImageUrl(mockupUrl))
+    const urls = new Set<string>([resolvedShirtSrc])
     for (const l of sideLayers) {
       if (l.previewUrl) urls.add(resolveImageUrl(l.previewUrl))
     }
@@ -97,7 +99,6 @@ export function TshirtPreviewCanvas({
           }
         })
         .catch(() => {
-          // Retry without crossOrigin if external image lacks CORS headers
           const fallbackImg = new window.Image()
           fallbackImg.onload = () => {
             if (!cancelled) {
@@ -111,9 +112,8 @@ export function TshirtPreviewCanvas({
     return () => {
       cancelled = true
     }
-  }, [mockupUrl, sideLayers])
+  }, [resolvedShirtSrc, sideLayers])
 
-  // Render Konva stage & layers cleanly without full-page refreshes
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -131,220 +131,113 @@ export function TshirtPreviewCanvas({
 
     const stage = stageRef.current
     stage.destroyChildren()
-
     const { width: W, height: H } = stageSize
 
-    // Layer 1: Base Garment Mockup
-    const baseLayer = new Konva.Layer()
-    const bgRect = new Konva.Rect({
-      x: 0,
-      y: 0,
-      width: W,
-      height: H,
-      fill: '#f4f4f2',
-      listening: true,
-    })
-    bgRect.on('click tap', () => onSelectLayer(null))
-    baseLayer.add(bgRect)
+    // Layer 1: Flat-Lay Studio Garment Photo
+    const baseLayer = new Konva.Layer({ listening: false })
+    baseLayer.add(
+      new Konva.Rect({ x: 0, y: 0, width: W, height: H, fill: '#f3f2ef' })
+    )
 
-    if (mockupUrl) {
-      const resolvedMockup = resolveImageUrl(mockupUrl)
-      const mockupImg = imageCacheRef.current.get(resolvedMockup)
-      if (mockupImg) {
-        const scale = Math.min(W / mockupImg.width, H / mockupImg.height)
-        const drawW = mockupImg.width * scale
-        const drawH = mockupImg.height * scale
-        const kMockup = new Konva.Image({
-          image: mockupImg,
+    const shirtImg = imageCacheRef.current.get(resolvedShirtSrc)
+    if (shirtImg) {
+      const scale = Math.min(W / shirtImg.width, H / shirtImg.height)
+      const drawW = shirtImg.width * scale
+      const drawH = shirtImg.height * scale
+      baseLayer.add(
+        new Konva.Image({
+          image: shirtImg,
           x: (W - drawW) / 2,
           y: (H - drawH) / 2,
           width: drawW,
           height: drawH,
-          listening: true,
-        })
-        kMockup.on('click tap', () => onSelectLayer(null))
-        baseLayer.add(kMockup)
-      }
-    } else {
-      // Clean fallback silhouette tinted by selected color if mockup hasn't been uploaded yet
-      const fallbackText = new Konva.Text({
-        x: 20,
-        y: H / 2 - 10,
-        width: W - 40,
-        align: 'center',
-        text: `${activeSide} MOCKUP`,
-        fontSize: 14,
-        fill: '#888',
-      })
-      baseLayer.add(fallbackText)
-    }
-    stage.add(baseLayer)
-
-    // Layer 2: Print zone guides
-    const guideLayer = new Konva.Layer({ listening: false })
-    for (const zone of sideZones) {
-      const isActive = zone.placementKey === (activeZone?.placementKey || '')
-      guideLayer.add(
-        new Konva.Rect({
-          x: zone.normX * W,
-          y: zone.normY * H,
-          width: zone.normWidth * W,
-          height: zone.normHeight * H,
-          stroke: isActive ? '#d4af37' : 'rgba(120,120,120,0.35)',
-          strokeWidth: isActive ? 1.5 : 1,
-          dash: [6, 4],
-          cornerRadius: 4,
         })
       )
     }
-    stage.add(guideLayer)
+    stage.add(baseLayer)
 
-    // Layer 3..6: Artwork layers (DESIGN -> ADDON -> CUSTOM_UPLOAD sorted deterministically)
-    const artLayer = new Konva.Layer()
-    const layerPriority: Record<CanvasLayer['layerType'], number> = {
+    // Layer 2: Fixed, non-draggable artwork snapped proportionally inside designated print area
+    const artLayer = new Konva.Layer({ listening: false })
+    const priority: Record<CanvasLayer['layerType'], number> = {
       DESIGN: 1,
-      ADDON: 2,
-      CUSTOM_UPLOAD: 3,
+      CUSTOM_UPLOAD: 2,
+      ADDON: 3,
     }
-    const orderedLayers = [...sideLayers].sort(
-      (a, b) => layerPriority[a.layerType] - layerPriority[b.layerType]
-    )
+    const ordered = [...sideLayers].sort((a, b) => priority[a.layerType] - priority[b.layerType])
 
-    let selectedNode: Konva.Image | null = null
-    let selectedZoneForNode: PrintZone | undefined
+    for (const layer of ordered) {
+      const url = layer.previewUrl ? resolveImageUrl(layer.previewUrl) : null
+      const imgEl = url ? imageCacheRef.current.get(url) : null
+      const boxX = layer.normX * W
+      const boxY = layer.normY * H
+      const boxW = layer.normWidth * W
+      const boxH = layer.normHeight * H
 
-    for (const layer of orderedLayers) {
-      const resolvedUrl = resolveImageUrl(layer.previewUrl)
-      const imgEl = imageCacheRef.current.get(resolvedUrl)
-      if (!imgEl) continue
-
-      const zone = sideZones.find((z) => z.placementKey === layer.placementKey)
-      const x = layer.normX * W
-      const y = layer.normY * H
-      const w = layer.normWidth * W
-      const h = layer.normHeight * H
-
-      const isSelected = layer.uid === selectedLayerUid
-      const node: Konva.Image = new Konva.Image({
-        image: imgEl,
-        x,
-        y,
-        width: w,
-        height: h,
-        rotation: layer.rotationDeg || 0,
-        draggable: isSelected,
-        dragBoundFunc(this: Konva.Node, pos: Konva.Vector2d): Konva.Vector2d {
-          if (!zone) return pos
-          const minX = zone.normX * W
-          const minY = zone.normY * H
-          const maxX = (zone.normX + zone.normWidth) * W - this.width() * this.scaleX()
-          const maxY = (zone.normY + zone.normHeight) * H - this.height() * this.scaleY()
-          return {
-            x: Math.max(minX, Math.min(Math.max(minX, maxX), pos.x)),
-            y: Math.max(minY, Math.min(Math.max(minY, maxY), pos.y)),
-          }
-        },
-      })
-
-      node.on('click tap', (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
-        e.cancelBubble = true
-        onSelectLayer(layer.uid)
-        onSelectPlacementKey(layer.placementKey)
-      })
-
-      node.on('dragend', () => {
-        onUpdateLayer(layer.uid, {
-          normX: Number((node.x() / W).toFixed(4)),
-          normY: Number((node.y() / H).toFixed(4)),
-        })
-      })
-
-      node.on('transformend', () => {
-        const nextW = Math.max(16, node.width() * node.scaleX())
-        const nextH = Math.max(16, node.height() * node.scaleY())
-        node.scaleX(1)
-        node.scaleY(1)
-
-        let clampedX = node.x()
-        let clampedY = node.y()
-        let clampedW = nextW
-        let clampedH = nextH
-
-        if (zone) {
-          const zx = zone.normX * W
-          const zy = zone.normY * H
-          const zw = zone.normWidth * W
-          const zh = zone.normHeight * H
-          // Keep aspect ratio and fit inside zone
-          if (clampedW > zw) {
-            const ratio = zw / clampedW
-            clampedW = zw
-            clampedH *= ratio
-          }
-          if (clampedH > zh) {
-            const ratio = zh / clampedH
-            clampedH = zh
-            clampedW *= ratio
-          }
-          clampedX = Math.max(zx, Math.min(zx + zw - clampedW, clampedX))
-          clampedY = Math.max(zy, Math.min(zy + zh - clampedH, clampedY))
+      if (!imgEl) {
+        if (layer.layerType === 'ADDON') {
+          const group = new Konva.Group({
+            x: boxX + boxW / 2,
+            y: boxY + boxH / 2,
+            offsetX: boxW / 2,
+            offsetY: boxH / 2,
+            rotation: layer.rotationDeg || 0,
+          })
+          group.add(
+            new Konva.Rect({
+              width: boxW,
+              height: boxH,
+              fill: 'rgba(212, 175, 55, 0.85)',
+              cornerRadius: 3,
+            })
+          )
+          group.add(
+            new Konva.Text({
+              width: boxW,
+              height: boxH,
+              text: layer.placementKey.includes('sleeve') ? 'SLEEVE' : 'LOGO',
+              fontSize: 9,
+              fontStyle: 'bold',
+              fill: '#000000',
+              align: 'center',
+              verticalAlign: 'middle',
+            })
+          )
+          artLayer.add(group)
         }
-
-        onUpdateLayer(layer.uid, {
-          normX: Number((clampedX / W).toFixed(4)),
-          normY: Number((clampedY / H).toFixed(4)),
-          normWidth: Number((clampedW / W).toFixed(4)),
-          normHeight: Number((clampedH / H).toFixed(4)),
-          rotationDeg: Number((node.rotation() % 360).toFixed(2)),
-        })
-      })
-
-      artLayer.add(node)
-      if (isSelected) {
-        selectedNode = node
-        selectedZoneForNode = zone
+        continue
       }
-    }
 
-    if (selectedNode) {
-      const tr = new Konva.Transformer({
-        nodes: [selectedNode],
-        keepRatio: true,
-        rotateEnabled: true,
-        enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
-        borderStroke: '#d4af37',
-        anchorStroke: '#d4af37',
-        anchorFill: '#ffffff',
-        anchorSize: 9,
-        boundBoxFunc(oldBox, newBox) {
-          if (newBox.width < 24 || newBox.height < 24) return oldBox
-          if (selectedZoneForNode) {
-            const maxW = selectedZoneForNode.normWidth * W
-            const maxH = selectedZoneForNode.normHeight * H
-            if (newBox.width > maxW + 4 || newBox.height > maxH + 4) return oldBox
-          }
-          return newBox
-        },
-      })
-      artLayer.add(tr)
+      // Proportionally fit artwork inside the designated box without distortion
+      const imgAspect = imgEl.width / Math.max(1, imgEl.height)
+      const boxAspect = boxW / Math.max(1, boxH)
+      let drawW = boxW
+      let drawH = boxH
+      if (imgAspect > boxAspect) {
+        drawH = boxW / imgAspect
+      } else {
+        drawW = boxH * imgAspect
+      }
+      const drawX = boxX + (boxW - drawW) / 2
+      const drawY = boxY + (boxH - drawH) / 2
+
+      artLayer.add(
+        new Konva.Image({
+          image: imgEl,
+          x: drawX + drawW / 2,
+          y: drawY + drawH / 2,
+          offsetX: drawW / 2,
+          offsetY: drawH / 2,
+          width: drawW,
+          height: drawH,
+          rotation: layer.rotationDeg || 0,
+          opacity: 0.95,
+        })
+      )
     }
 
     stage.add(artLayer)
     stage.draw()
-  }, [
-    stageSize,
-    mockupUrl,
-    garmentHexColor,
-    activeSide,
-    sideZones,
-    sideLayers,
-    selectedLayerUid,
-    activeZone,
-    loadedTick,
-    onSelectLayer,
-    onSelectPlacementKey,
-    onUpdateLayer,
-  ])
+  }, [stageSize, resolvedShirtSrc, sideLayers, loadedTick])
 
   useEffect(() => {
     return () => {
@@ -353,25 +246,34 @@ export function TshirtPreviewCanvas({
     }
   }, [])
 
+  const isCurrentLocked = activeSide === 'FRONT' ? frontLocked : backLocked
+
   return (
     <div className="space-y-4">
-      {/* Top Bar: Front/Back Switch + Custom Upload Trigger + Reset */}
+      {/* Studio Top Bar: Editorial Side Switch + Upload + Reset */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-full border border-border bg-muted/40 p-1">
-          {(['FRONT', 'BACK'] as const).map((side) => (
-            <button
-              key={side}
-              type="button"
-              onClick={() => onSwitchSide(side)}
-              className={`px-5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-widest transition-all ${
-                activeSide === side
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {side}
-            </button>
-          ))}
+        <div className="inline-flex border border-border bg-card p-1">
+          {(['FRONT', 'BACK'] as const).map((side) => {
+            const active = activeSide === side
+            const locked = side === 'FRONT' ? frontLocked : backLocked
+            const hasDesign = side === 'FRONT' ? hasFrontDesign : hasBackDesign
+            return (
+              <button
+                key={side}
+                type="button"
+                onClick={() => onSwitchSide(side)}
+                className={`px-5 py-2 text-[11px] font-black uppercase tracking-[0.2em] transition-all inline-flex items-center gap-2 ${
+                  active
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <span>{side}</span>
+                {locked && <Lock size={11} />}
+                {!locked && hasDesign && <Check size={11} />}
+              </button>
+            )
+          })}
         </div>
 
         <div className="flex items-center gap-2">
@@ -379,17 +281,17 @@ export function TshirtPreviewCanvas({
             <button
               type="button"
               onClick={onOpenCustomUpload}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 text-[11px] font-bold uppercase tracking-wider transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 border border-border hover:border-primary text-foreground hover:text-primary text-[11px] font-bold uppercase tracking-[0.15em] transition-colors bg-card"
             >
-              <Upload size={14} />
-              Upload Artwork
+              <Upload size={13} />
+              Upload Art
             </button>
           )}
           {layers.length > 0 && (
             <button
               type="button"
               onClick={onResetAll}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 text-[11px] font-bold uppercase tracking-wider transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-border text-muted-foreground hover:text-destructive hover:border-destructive/50 text-[11px] font-bold uppercase tracking-[0.15em] transition-colors bg-card"
             >
               <RotateCcw size={13} />
               Reset
@@ -398,90 +300,127 @@ export function TshirtPreviewCanvas({
         </div>
       </div>
 
-      {/* Placement Zone Pills for active side */}
-      {sideZones.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-            Print Zone:
-          </span>
-          {sideZones.map((zone) => {
-            const occupied = layers.some((l) => l.placementKey === zone.placementKey)
-            const active = zone.placementKey === (activeZone?.placementKey || '')
-            return (
-              <button
-                key={zone.placementKey}
-                type="button"
-                onClick={() => onSelectPlacementKey(zone.placementKey)}
-                className={`px-3 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border transition-all ${
-                  active
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {zone.name} ({zone.maxWidthInches}&quot;×{zone.maxHeightInches}&quot;)
-                {occupied ? ' ●' : ''}
-              </button>
-            )
-          })}
-        </div>
-      )}
-
-      {/* Konva Canvas Container */}
-      <div className="relative flex justify-center bg-card border border-border rounded-2xl p-3 sm:p-4 shadow-sm overflow-hidden">
+      {/* Studio Garment Stage */}
+      <div className="relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
         <div
           ref={containerRef}
-          className="w-full max-w-[500px] aspect-[5/6] rounded-xl overflow-hidden bg-[#f4f4f2] select-none"
+          className="w-full max-w-[480px] aspect-[3/4] select-none"
         />
-        <div className="absolute bottom-5 left-5 bg-background/85 backdrop-blur-md border border-border px-2.5 py-1 rounded-md text-[10px] font-mono text-muted-foreground pointer-events-none">
-          {activeZone
-            ? `Zone: ${activeZone.name} · Max ${activeZone.maxWidthInches}×${activeZone.maxHeightInches} in`
-            : `${activeSide} Preview`}
+
+        {/* Subtle Side Status Pill */}
+        <div className="absolute top-3 left-3 bg-black/75 backdrop-blur-md text-white px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] flex items-center gap-2">
+          <span>{activeSide} View</span>
+          {isCurrentLocked && (
+            <span className="text-primary inline-flex items-center gap-1">
+              · <Lock size={10} /> Locked
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Active Layer Pills */}
+      {/* Front/Back Save & Lock Workflow Bar */}
+      <div className="bg-card border border-border/70 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-black uppercase tracking-[0.15em] text-foreground">
+            {activeSide === 'FRONT'
+              ? hasFrontDesign
+                ? frontLocked
+                  ? 'Front Design Saved & Locked'
+                  : 'Front Design Ready'
+                : 'Select a design below to place on Front'
+              : hasBackDesign
+              ? backLocked
+                ? 'Back Design Saved & Locked'
+                : 'Back Design Ready'
+              : 'Select a design below to place on Back'}
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            {activeSide === 'FRONT' && hasFrontDesign && !frontLocked
+              ? 'Save & lock Front to add a Back design (+₹100), or add straight to cart (₹899).'
+              : activeSide === 'FRONT' && frontLocked
+              ? 'Front is locked. Switch to Back to customize the back, or unlock to edit Front.'
+              : '1-side print is ₹899 · Adding both Front & Back is ₹999.'}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {activeSide === 'FRONT' && hasFrontDesign && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!frontLocked) {
+                  onToggleFrontLock()
+                  onSwitchSide('BACK')
+                } else {
+                  onToggleFrontLock()
+                }
+              }}
+              className={`px-4 py-2 text-[10px] font-black uppercase tracking-[0.15em] inline-flex items-center gap-1.5 transition-all ${
+                frontLocked
+                  ? 'border border-border text-foreground hover:border-primary'
+                  : 'bg-primary text-primary-foreground hover:bg-primary/90'
+              }`}
+            >
+              {frontLocked ? (
+                <>
+                  <Unlock size={12} /> Unlock Front
+                </>
+              ) : (
+                <>
+                  <Lock size={12} /> Save Front &amp; Add Back
+                </>
+              )}
+            </button>
+          )}
+
+          {activeSide === 'BACK' && hasBackDesign && (
+            <button
+              type="button"
+              onClick={onToggleBackLock}
+              className={`px-4 py-2 text-[10px] font-black uppercase tracking-[0.15em] inline-flex items-center gap-1.5 transition-all ${
+                backLocked
+                  ? 'border border-border text-foreground hover:border-primary'
+                  : 'bg-primary text-primary-foreground hover:bg-primary/90'
+              }`}
+            >
+              {backLocked ? (
+                <>
+                  <Unlock size={12} /> Unlock Back
+                </>
+              ) : (
+                <>
+                  <Lock size={12} /> Save &amp; Lock Back
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Applied Artwork Summary Pills */}
       {layers.length > 0 && (
-        <div className="bg-card border border-border rounded-xl p-3 space-y-2">
-          <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-            <Layers size={13} className="text-primary" />
-            Applied Artwork ({layers.length})
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {layers.map((layer) => {
-              const isSelected = layer.uid === selectedLayerUid
-              return (
-                <div
-                  key={layer.uid}
-                  className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-primary bg-primary/10 text-foreground'
-                      : 'border-border bg-muted/30 text-muted-foreground hover:text-foreground'
-                  }`}
-                  onClick={() => {
-                    onSwitchSide(layer.side === 'BACK' ? 'BACK' : 'FRONT')
-                    onSelectLayer(layer.uid)
-                    onSelectPlacementKey(layer.placementKey)
-                  }}
-                >
-                  <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-background border border-border">
-                    {layer.side}
-                  </span>
-                  <span className="font-semibold max-w-[140px] truncate">{layer.title}</span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${layer.title}`}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onRemoveLayer(layer.uid)
-                    }}
-                    className="p-0.5 text-muted-foreground hover:text-destructive"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
+        <div className="flex flex-wrap gap-2">
+          {layers.map((layer) => (
+            <div
+              key={layer.uid}
+              className="inline-flex items-center gap-2 px-3 py-1.5 border border-border bg-card text-xs"
+            >
+              <span className="text-[9px] font-black uppercase tracking-widest text-primary">
+                {layer.side}
+              </span>
+              <span className="font-semibold max-w-[160px] truncate text-foreground">
+                {layer.title}
+              </span>
+              <button
+                type="button"
+                aria-label={`Remove ${layer.title}`}
+                onClick={() => onRemoveLayer(layer.uid)}
+                className="p-0.5 text-muted-foreground hover:text-destructive transition-colors"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>

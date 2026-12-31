@@ -1,19 +1,13 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { Loader2, CheckCircle2 } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { useAppDispatch } from '@/lib/store/hooks'
 import { addToCart } from '@/lib/store/slices/cart-slice'
 import { toast } from 'sonner'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { TshirtPreviewCanvas } from './tshirt-preview-canvas'
 import { VariantSelector } from './variant-selector'
 import { DesignBrowser } from './design-browser'
@@ -46,6 +40,8 @@ function getOrCreateGuestToken(): string {
 
 export function BuilderWorkspace() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const initialProductParam = searchParams.get('product')
   const dispatch = useAppDispatch()
   const [guestToken] = useState<string>(() => getOrCreateGuestToken())
 
@@ -60,11 +56,11 @@ export function BuilderWorkspace() {
   const [selectedSizeId, setSelectedSizeId] = useState<number | null>(null)
   const [quantity, setQuantity] = useState(1)
 
-  // Preview & Layers state
+  // Preview, Side Locks & Layers
   const [activeSide, setActiveSide] = useState<'FRONT' | 'BACK'>('FRONT')
-  const [activePlacementKey, setActivePlacementKey] = useState<string>('front_centre')
+  const [frontLocked, setFrontLocked] = useState(false)
+  const [backLocked, setBackLocked] = useState(false)
   const [layers, setLayers] = useState<CanvasLayer[]>([])
-  const [selectedLayerUid, setSelectedLayerUid] = useState<string | null>(null)
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
 
   // Catalog Browser state
@@ -85,11 +81,6 @@ export function BuilderWorkspace() {
   const [quoting, setQuoting] = useState(false)
   const [addingToCart, setAddingToCart] = useState(false)
   const [customUploadOpen, setCustomUploadOpen] = useState(false)
-  const [replacePrompt, setReplacePrompt] = useState<{
-    pendingDesign: BuilderDesign
-    conflictingLayers: CanvasLayer[]
-    reason: string
-  } | null>(null)
 
   // 1. Initial Bootstrap
   useEffect(() => {
@@ -103,15 +94,23 @@ export function BuilderWorkspace() {
         ])
         if (!active) return
         const boot = bootRes.data
-        setProducts(boot.products || [])
+        const bootProducts: BuilderProduct[] = boot.products || []
+        setProducts(bootProducts)
         setColors(boot.colors || [])
         setSizes(boot.sizes || [])
         setAllPrintZones(boot.printZones || [])
 
-        if (boot.products?.length > 0) {
-          const firstProd: BuilderProduct = boot.products[0]
-          setSelectedProductId(firstProd.id)
-          const firstVariant = firstProd.variants.find((v) => v.isActive && v.stock > 0) || firstProd.variants[0]
+        if (bootProducts.length > 0) {
+          const matchedProd =
+            (initialProductParam &&
+              bootProducts.find(
+                (p) => p.slug === initialProductParam || String(p.id) === initialProductParam
+              )) ||
+            bootProducts.find((p) => p.slug === 'oversized-custom-tee') ||
+            bootProducts[0]
+          setSelectedProductId(matchedProd.id)
+          const firstVariant =
+            matchedProd.variants.find((v) => v.isActive && v.stock > 0) || matchedProd.variants[0]
           if (firstVariant) {
             setSelectedColorId(firstVariant.colorId)
             setSelectedSizeId(firstVariant.sizeId)
@@ -123,7 +122,7 @@ export function BuilderWorkspace() {
         setCategoryTree(catRes.data?.tree || [])
         setTags(catRes.data?.tags || [])
       } catch (err: any) {
-        toast.error(err.message || 'Failed to load T-shirt builder')
+        toast.error(err.message || 'Failed to load T-shirt studio')
       } finally {
         if (active) setLoading(false)
       }
@@ -132,7 +131,7 @@ export function BuilderWorkspace() {
     return () => {
       active = false
     }
-  }, [])
+  }, [initialProductParam])
 
   const activeProduct = useMemo(
     () => products.find((p) => p.id === selectedProductId) || products[0] || null,
@@ -144,7 +143,7 @@ export function BuilderWorkspace() {
     [colors, selectedColorId]
   )
 
-  // Resolve active print zones for product + size
+  // Resolve print zones silently behind the scenes
   const activePrintZones = useMemo(() => {
     const byKey = new Map<string, PrintZone & { _score: number }>()
     for (const z of allPrintZones as any[]) {
@@ -164,22 +163,15 @@ export function BuilderWorkspace() {
     const match = activeProduct.mockups.find(
       (m) => m.colorId === selectedColorId && m.side === activeSide
     )
-    return match?.imageUrl || activeProduct.imageUrl || null
+    return match?.imageUrl || null
   }, [activeProduct, selectedColorId, activeSide])
 
-  // Keep placementKey synced with activeSide
-  const handleSwitchSide = useCallback(
-    (side: 'FRONT' | 'BACK') => {
-      setActiveSide(side)
-      const sideZones = activePrintZones.filter((z) => z.side === side)
-      if (sideZones.length > 0 && !sideZones.some((z) => z.placementKey === activePlacementKey)) {
-        setActivePlacementKey(sideZones[0].placementKey)
-      }
-    },
-    [activePrintZones, activePlacementKey]
-  )
+  // Switch side cleanly (never drops Front or Back selections!)
+  const handleSwitchSide = useCallback((side: 'FRONT' | 'BACK') => {
+    setActiveSide(side)
+  }, [])
 
-  // 2. Fetch Designs on filter/pagination change
+  // 2. Fetch Designs
   useEffect(() => {
     let active = true
     async function loadDesigns() {
@@ -212,7 +204,7 @@ export function BuilderWorkspace() {
     }
   }, [designPage, sortBy, selectedCategorySlug, selectedTagSlug, searchQuery, selectedColorId, selectedSizeId])
 
-  // 3. Fetch Add-on Recommendations based on selected designs, product, color, size
+  // 3. Fetch Add-on Recommendations
   useEffect(() => {
     if (!activeProduct) return
     let active = true
@@ -236,27 +228,26 @@ export function BuilderWorkspace() {
     loadAddons()
   }, [activeProduct, selectedColorId, selectedSizeId, layers])
 
-  // 4. Authoritative Backend Quote whenever configuration changes
+  // 4. Authoritative Backend Quote
   useEffect(() => {
-    if (!activeProduct || !selectedColorId || !selectedSizeId || layers.length === 0) {
-      if (activeProduct && selectedColorId && selectedSizeId) {
-        const variant = activeProduct.variants.find(
-          (v) => v.colorId === selectedColorId && v.sizeId === selectedSizeId
-        )
-        const base = activeProduct.basePrice + (variant?.additionalPrice || 0)
-        setQuote({
-          unitPrice: base,
-          quantity,
-          lineTotal: base * quantity,
-          basePrice: activeProduct.basePrice,
-          variantDelta: variant?.additionalPrice || 0,
-          designsTotal: 0,
-          placementFeesTotal: 0,
-          addonsTotal: 0,
-          customUploadsTotal: 0,
-          breakdown: [{ label: activeProduct.title, type: 'BASE', amount: base }],
-        })
-      }
+    if (!activeProduct || !selectedColorId || !selectedSizeId) return
+    if (layers.length === 0) {
+      const variant = activeProduct.variants.find(
+        (v) => v.colorId === selectedColorId && v.sizeId === selectedSizeId
+      )
+      const base = activeProduct.basePrice + (variant?.additionalPrice || 0)
+      setQuote({
+        unitPrice: base,
+        quantity,
+        lineTotal: base * quantity,
+        basePrice: activeProduct.basePrice,
+        variantDelta: variant?.additionalPrice || 0,
+        designsTotal: 0,
+        placementFeesTotal: 0,
+        addonsTotal: 0,
+        customUploadsTotal: 0,
+        breakdown: [{ label: activeProduct.title, type: 'BASE', amount: base }],
+      })
       return
     }
 
@@ -290,13 +281,11 @@ export function BuilderWorkspace() {
         )
         if (!cancelled) setQuote(res.data)
       } catch (err: any) {
-        if (!cancelled) {
-          toast.error(err.message || 'Configuration validation notice')
-        }
+        if (!cancelled) toast.error(err.message || 'Configuration validation notice')
       } finally {
         if (!cancelled) setQuoting(false)
       }
-    }, 200)
+    }, 180)
 
     return () => {
       cancelled = true
@@ -304,71 +293,35 @@ export function BuilderWorkspace() {
     }
   }, [activeProduct, selectedColorId, selectedSizeId, quantity, layers, guestToken])
 
-  // Apply a Design with explicit limit/replacement handling (never silently overwrite!)
+  // Apply design straight onto designated area of the active side (respecting Side Lock!)
   const handleSelectDesign = (design: BuilderDesign) => {
     if (!activeProduct) return
-    const cfg = activeProduct.config
-    if (!cfg.mainDesignEnabled) {
-      toast.error('Pre-made designs are currently disabled for this product.')
+    const isLocked = activeSide === 'FRONT' ? frontLocked : backLocked
+    if (isLocked) {
+      toast.info(`${activeSide} is locked. Unlock ${activeSide} to change its design, or switch sides.`)
       return
     }
 
+    const targetKey = activeSide === 'BACK' ? 'back_centre' : 'front_centre'
     const zone =
-      activePrintZones.find((z) => z.placementKey === activePlacementKey && z.side === activeSide) ||
+      activePrintZones.find((z) => z.placementKey === targetKey) ||
       activePrintZones.find((z) => z.side === activeSide)
 
     if (!zone) {
-      toast.error(`No print zone available on ${activeSide} side.`)
+      toast.error(`Designated ${activeSide.toLowerCase()} print area is unavailable.`)
       return
     }
 
     if (
-      design.compatibility?.allowedSides?.length &&
-      !design.compatibility.allowedSides.includes(activeSide)
+      !activeProduct.config.allowDuplicateDesign &&
+      layers.some((l) => l.designId === design.id && l.side !== activeSide)
     ) {
-      toast.error(`"${design.title}" is only compatible with ${design.compatibility.allowedSides.join('/')} side.`)
+      toast.info('This design is already applied on the other side.')
       return
     }
 
-    if (!cfg.allowDuplicateDesign && layers.some((l) => l.designId === design.id)) {
-      toast.info('This design is already applied on your T-shirt.')
-      return
-    }
-
-    if (layers.length >= cfg.maxTotalLayers) {
-      setReplacePrompt({
-        pendingDesign: design,
-        conflictingLayers: layers,
-        reason: `Maximum of ${cfg.maxTotalLayers} artwork layers reached. Choose a layer to replace:`,
-      })
-      return
-    }
-
-    const mainOnSide = layers.filter(
-      (l) => l.side === activeSide && (l.layerType === 'DESIGN' || l.layerType === 'CUSTOM_UPLOAD')
-    )
-    const maxSide = activeSide === 'FRONT' ? cfg.maxFrontLayers : cfg.maxBackLayers
-    if (mainOnSide.length >= maxSide) {
-      setReplacePrompt({
-        pendingDesign: design,
-        conflictingLayers: mainOnSide,
-        reason: `${activeSide} side allows up to ${maxSide} main artwork(s). Replace one below or remove an existing design:`,
-      })
-      return
-    }
-
-    const sameZone = layers.filter((l) => l.placementKey === zone.placementKey)
-    if (!cfg.allowSameZoneMultiple && sameZone.length > 0) {
-      setReplacePrompt({
-        pendingDesign: design,
-        conflictingLayers: sameZone,
-        reason: `"${zone.name}" already has an artwork applied. Would you like to replace it?`,
-      })
-      return
-    }
-
-    const newLayer: CanvasLayer = {
-      uid: `layer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    const nextLayer: CanvasLayer = {
+      uid: `main_${activeSide}_${design.id}`,
       layerType: 'DESIGN',
       title: design.title,
       previewUrl: design.previewUrl || design.thumbnailUrl || '',
@@ -382,54 +335,24 @@ export function BuilderWorkspace() {
       rotationDeg: zone.defaultRotation || 0,
       price: design.pricingMode === 'FIXED' ? design.extraPrice : 0,
     }
-    setLayers((prev) => [...prev, newLayer])
-    setSelectedLayerUid(newLayer.uid)
-  }
 
-  const handleConfirmReplace = (targetUid: string) => {
-    if (!replacePrompt) return
-    const target = layers.find((l) => l.uid === targetUid)
-    const zone =
-      activePrintZones.find((z) => z.placementKey === (target?.placementKey || activePlacementKey)) ||
-      activePrintZones.find((z) => z.side === activeSide)
-    if (!zone) return
-
-    const replacement: CanvasLayer = {
-      uid: `layer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      layerType: 'DESIGN',
-      title: replacePrompt.pendingDesign.title,
-      previewUrl: replacePrompt.pendingDesign.previewUrl || replacePrompt.pendingDesign.thumbnailUrl || '',
-      designId: replacePrompt.pendingDesign.id,
-      placementKey: zone.placementKey,
-      side: zone.side,
-      normX: zone.normX,
-      normY: zone.normY,
-      normWidth: zone.normWidth,
-      normHeight: zone.normHeight,
-      rotationDeg: zone.defaultRotation || 0,
-    }
-
-    setLayers((prev) => prev.map((l) => (l.uid === targetUid ? replacement : l)))
-    setSelectedLayerUid(replacement.uid)
-    setReplacePrompt(null)
+    // Paste onto the active side's designated zone (replacing any unlocked design on that same side)
+    setLayers((prev) => [
+      ...prev.filter((l) => !(l.side === activeSide && l.layerType !== 'ADDON')),
+      nextLayer,
+    ])
   }
 
   const handleToggleAddon = (addon: BuilderAddon) => {
     const existing = layers.find((l) => l.layerType === 'ADDON' && l.addonId === addon.id)
     if (existing) {
       setLayers((prev) => prev.filter((l) => l.uid !== existing.uid))
-      if (selectedLayerUid === existing.uid) setSelectedLayerUid(null)
       return
     }
 
     const zone = activePrintZones.find((z) => z.placementKey === addon.defaultPlacementKey)
     if (!zone) {
-      toast.error(`Placement "${addon.defaultPlacementKey}" is not configured for this size.`)
-      return
-    }
-
-    if (activeProduct && layers.length >= activeProduct.config.maxTotalLayers) {
-      toast.error(`Maximum ${activeProduct.config.maxTotalLayers} layers reached. Remove an item first.`)
+      toast.error(`Add-on placement is not available for this garment.`)
       return
     }
 
@@ -451,8 +374,6 @@ export function BuilderWorkspace() {
 
     setLayers((prev) => [...prev, newLayer])
     setActiveSide(zone.side === 'BACK' ? 'BACK' : 'FRONT')
-    setActivePlacementKey(zone.placementKey)
-    setSelectedLayerUid(newLayer.uid)
   }
 
   const handleApplyCustomUpload = (
@@ -460,53 +381,37 @@ export function BuilderWorkspace() {
     placementKey: string,
     accepted: boolean
   ) => {
-    const zone = activePrintZones.find((z) => z.placementKey === placementKey)
-    if (!zone) {
-      toast.error('Target print zone not found.')
+    const isLocked = activeSide === 'FRONT' ? frontLocked : backLocked
+    if (isLocked) {
+      toast.info(`Unlock ${activeSide} before replacing its artwork.`)
       return
     }
+
+    const zone = activePrintZones.find((z) => z.placementKey === placementKey)
+    if (!zone) return
     setDisclaimerAccepted(accepted)
 
-    // Compute proportional fit inside normalized zone rectangle
-    const zoneAspect = zone.maxWidthInches / zone.maxHeightInches
-    const imgAspect = upload.aspectRatio || 1
-    let fitNormW = zone.normWidth
-    let fitNormH = zone.normHeight
-    if (imgAspect > zoneAspect) {
-      fitNormH = zone.normHeight * (zoneAspect / imgAspect)
-    } else {
-      fitNormW = zone.normWidth * (imgAspect / zoneAspect)
-    }
-    const fitX = zone.normX + (zone.normWidth - fitNormW) / 2
-    const fitY = zone.normY + (zone.normHeight - fitNormH) / 2
-
     const customLayer: CanvasLayer = {
-      uid: `custom_${Date.now()}`,
+      uid: `custom_${activeSide}_${upload.id}`,
       layerType: 'CUSTOM_UPLOAD',
       title: upload.originalFilename,
       previewUrl: upload.previewUrl,
       customUploadId: upload.id,
       placementKey: zone.placementKey,
       side: zone.side,
-      normX: Number(fitX.toFixed(4)),
-      normY: Number(fitY.toFixed(4)),
-      normWidth: Number(fitNormW.toFixed(4)),
-      normHeight: Number(fitNormH.toFixed(4)),
+      normX: zone.normX,
+      normY: zone.normY,
+      normWidth: zone.normWidth,
+      normHeight: zone.normHeight,
       rotationDeg: 0,
       aspectRatio: upload.aspectRatio,
       warnings: upload.warnings,
     }
 
-    // Replace existing item in same zone if !allowSameZoneMultiple, else append
-    setLayers((prev) => {
-      if (activeProduct && !activeProduct.config.allowSameZoneMultiple) {
-        return [...prev.filter((l) => l.placementKey !== zone.placementKey), customLayer]
-      }
-      return [...prev, customLayer]
-    })
-    setActiveSide(zone.side === 'BACK' ? 'BACK' : 'FRONT')
-    setActivePlacementKey(zone.placementKey)
-    setSelectedLayerUid(customLayer.uid)
+    setLayers((prev) => [
+      ...prev.filter((l) => !(l.side === activeSide && l.layerType !== 'ADDON')),
+      customLayer,
+    ])
   }
 
   const handleAddToCart = async () => {
@@ -518,18 +423,21 @@ export function BuilderWorkspace() {
 
     const hasCustom = layers.some((l) => l.layerType === 'CUSTOM_UPLOAD')
     if (hasCustom && !disclaimerAccepted) {
-      toast.error('Please acknowledge the custom artwork disclaimer before ordering.')
+      toast.error('Please acknowledge the custom artwork disclaimer.')
       return
     }
 
     setAddingToCart(true)
     try {
-      const frontMockup = activeProduct.mockups.find(
-        (m) => m.colorId === selectedColorId && m.side === 'FRONT'
-      )?.imageUrl
-      const backMockup = activeProduct.mockups.find(
-        (m) => m.colorId === selectedColorId && m.side === 'BACK'
-      )?.imageUrl
+      const slug = activeColor?.slug || 'black'
+      const frontMockup =
+        activeProduct.mockups.find(
+          (m) => m.colorId === selectedColorId && m.side === 'FRONT' && !m.imageUrl.includes('images.unsplash.com')
+        )?.imageUrl || `/mockups/tshirts/oversized-${slug}-front.png`
+      const backMockup =
+        activeProduct.mockups.find(
+          (m) => m.colorId === selectedColorId && m.side === 'BACK' && !m.imageUrl.includes('images.unsplash.com')
+        )?.imageUrl || `/mockups/tshirts/oversized-${slug}-back.png`
 
       const res = await api.post<any>(
         '/builder/configurations',
@@ -539,8 +447,8 @@ export function BuilderWorkspace() {
           sizeId: selectedSizeId,
           quantity,
           disclaimerAccepted,
-          frontPreviewUrl: frontMockup || activeProduct.imageUrl,
-          backPreviewUrl: backMockup || activeProduct.imageUrl,
+          frontPreviewUrl: frontMockup,
+          backPreviewUrl: backMockup,
           layers: layers.map((l) => ({
             layerType: l.layerType,
             designId: l.designId,
@@ -572,7 +480,7 @@ export function BuilderWorkspace() {
             placementKey: l.placementKey,
             thumbnailUrl: l.previewUrl,
           })),
-          image: frontMockup || activeProduct.imageUrl || undefined,
+          image: frontMockup,
           price: Number(saved.unitPrice),
           quantity,
           slug: saved.productSlug,
@@ -600,9 +508,9 @@ export function BuilderWorkspace() {
   if (loading) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center gap-3">
-        <Loader2 size={32} className="animate-spin text-primary" />
-        <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-          Loading Custom T-Shirt Studio...
+        <Loader2 size={28} className="animate-spin text-primary" />
+        <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-muted-foreground">
+          Preparing Studio...
         </p>
       </div>
     )
@@ -613,9 +521,12 @@ export function BuilderWorkspace() {
       <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4">
         <h1 className="text-2xl font-black uppercase">T-Shirt Studio Coming Soon</h1>
         <p className="text-sm text-muted-foreground">
-          No customizable T-shirt products are active right now.
+          No customizable T-shirts are active right now.
         </p>
-        <Link href="/shop" className="inline-block px-6 py-3 bg-primary text-primary-foreground rounded-lg text-xs font-bold uppercase">
+        <Link
+          href="/shop"
+          className="inline-block px-6 py-3 bg-primary text-primary-foreground text-xs font-bold uppercase tracking-widest"
+        >
           Explore Store
         </Link>
       </div>
@@ -626,76 +537,94 @@ export function BuilderWorkspace() {
     (v) => v.colorId === selectedColorId && v.sizeId === selectedSizeId
   )
   const canAdd = Boolean(activeVariant && activeVariant.stock >= quantity && layers.length > 0)
-  const disabledReason = !activeVariant || activeVariant.stock < quantity
-    ? 'Selected size/color unavailable'
-    : layers.length === 0
-    ? 'Pick a design or upload artwork'
-    : undefined
+  const disabledReason =
+    !activeVariant || activeVariant.stock < quantity
+      ? 'Selected size/color unavailable'
+      : layers.length === 0
+      ? 'Pick a design below'
+      : undefined
 
   return (
     <div className="min-h-screen flex flex-col">
-      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8 flex-1">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border pb-4">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-primary">
-              Crazzzy Studio
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-foreground">
+      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-10 flex-1">
+        {/* Studio Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border/60 pb-5">
+          <div className="space-y-1">
+            <div className="flex items-center gap-3">
+              <div className="w-6 h-px bg-primary" />
+              <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-primary">
+                Crazzzy Studio
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-4xl font-black uppercase tracking-tight text-foreground">
               {activeProduct.title}
             </h1>
           </div>
 
           {products.length > 1 && (
-            <select
-              value={activeProduct.id}
-              onChange={(e) => {
-                setSelectedProductId(Number(e.target.value))
-                setLayers([])
-              }}
-              className="px-3 py-2 rounded-lg bg-card border border-border text-xs font-bold"
-            >
+            <div className="flex flex-wrap gap-2">
               {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title} (₹{p.basePrice})
-                </option>
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedProductId(p.id)
+                    const nextVar =
+                      p.variants.find((v) => v.isActive && v.stock > 0) || p.variants[0]
+                    if (nextVar) {
+                      setSelectedColorId(nextVar.colorId)
+                      setSelectedSizeId(nextVar.sizeId)
+                    }
+                    setLayers([])
+                    setFrontLocked(false)
+                    setBackLocked(false)
+                    setActiveSide('FRONT')
+                  }}
+                  className={`px-3.5 py-2 border text-[10px] font-black uppercase tracking-[0.15em] transition-all ${
+                    p.id === activeProduct.id
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-card text-muted-foreground border-border hover:text-foreground'
+                  }`}
+                >
+                  {p.title.replace(' Custom Tee', '')}
+                </button>
               ))}
-            </select>
+            </div>
           )}
         </div>
 
-        {/* Main Studio Grid: Preview + Right Controls (Mobile: Preview First -> Size/Color -> Categories) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Center/Left: Interactive Konva T-Shirt Preview */}
-          <div className="lg:col-span-8 space-y-4">
+        {/* Main Studio Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Preview + Recommendations */}
+          <div className="lg:col-span-7 space-y-5">
             <TshirtPreviewCanvas
               mockupUrl={activeMockupUrl}
-              garmentHexColor={activeColor?.hexCode || '#141414'}
+              colorSlug={activeColor?.slug || 'black'}
               activeSide={activeSide}
               onSwitchSide={handleSwitchSide}
+              frontLocked={frontLocked}
+              backLocked={backLocked}
+              onToggleFrontLock={() => setFrontLocked((v) => !v)}
+              onToggleBackLock={() => setBackLocked((v) => !v)}
               layers={layers}
-              selectedLayerUid={selectedLayerUid}
-              onSelectLayer={setSelectedLayerUid}
-              onUpdateLayer={(uid, patch) =>
-                setLayers((prev) => prev.map((l) => (l.uid === uid ? { ...l, ...patch } : l)))
-              }
               onRemoveLayer={(uid) => {
+                const target = layers.find((l) => l.uid === uid)
+                if (target?.side === 'FRONT' && target.layerType !== 'ADDON') setFrontLocked(false)
+                if (target?.side === 'BACK' && target.layerType !== 'ADDON') setBackLocked(false)
                 setLayers((prev) => prev.filter((l) => l.uid !== uid))
-                if (selectedLayerUid === uid) setSelectedLayerUid(null)
               }}
               onResetAll={() => {
                 setLayers([])
-                setSelectedLayerUid(null)
+                setFrontLocked(false)
+                setBackLocked(false)
+                setActiveSide('FRONT')
                 setDisclaimerAccepted(false)
               }}
               onOpenCustomUpload={() => setCustomUploadOpen(true)}
               customUploadEnabled={activeProduct.config.customUploadEnabled}
-              printZones={activePrintZones}
-              activePlacementKey={activePlacementKey}
-              onSelectPlacementKey={setActivePlacementKey}
             />
 
-            {/* Below Preview: Sleeves, Logos & Add-on Recommendations (as discussed!) */}
+            {/* Optional Add-ons (Logos & Sleeves) below preview */}
             {activeProduct.config.addonsEnabled && (
               <AddonRecommendations
                 addons={addons}
@@ -705,31 +634,31 @@ export function BuilderWorkspace() {
             )}
           </div>
 
-          {/* Right: Sizes, Colors, Quantity & Active Tips */}
-          <div className="lg:col-span-4 space-y-4">
+          {/* Right Controls: Color, Size, Quantity */}
+          <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
             <VariantSelector
               colors={colors}
               sizes={sizes}
               variants={activeProduct.variants}
+              sizeChartData={activeProduct.config.sizeChartData}
               selectedColorId={selectedColorId}
               selectedSizeId={selectedSizeId}
               quantity={quantity}
               onSelectColor={setSelectedColorId}
               onSelectSize={setSelectedSizeId}
               onChangeQuantity={setQuantity}
-              activePrintZones={activePrintZones}
             />
 
             {layers.some((l) => l.layerType === 'CUSTOM_UPLOAD') && (
-              <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-xs flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+              <div className="bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 size={15} />
-                <span>Custom artwork applied & disclaimer acknowledged.</span>
+                <span>Custom artwork applied &amp; conditions acknowledged.</span>
               </div>
             )}
           </div>
         </div>
 
-        {/* Bottom: Categories, Search, Filters & Design Cards */}
+        {/* Design Browser */}
         <DesignBrowser
           categoryTree={categoryTree}
           tags={tags}
@@ -780,51 +709,11 @@ export function BuilderWorkspace() {
         productId={activeProduct.id}
         colorId={selectedColorId}
         sizeId={selectedSizeId}
-        printZones={activePrintZones}
-        defaultPlacementKey={activePlacementKey}
+        activeSide={activeSide}
         config={activeProduct.config}
         guestToken={guestToken}
         onApplyUpload={handleApplyCustomUpload}
       />
-
-      {/* Explicit Design Replacement Dialog (never silent overwrite!) */}
-      <Dialog open={Boolean(replacePrompt)} onOpenChange={(o) => !o && setReplacePrompt(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-sm font-black uppercase">
-              <AlertTriangle size={16} className="text-amber-500" />
-              Design Limit Reached
-            </DialogTitle>
-          </DialogHeader>
-          {replacePrompt && (
-            <div className="space-y-4">
-              <p className="text-xs text-muted-foreground">{replacePrompt.reason}</p>
-              <div className="space-y-2">
-                {replacePrompt.conflictingLayers.map((cl) => (
-                  <button
-                    key={cl.uid}
-                    type="button"
-                    onClick={() => handleConfirmReplace(cl.uid)}
-                    className="w-full p-3 rounded-lg border border-border hover:border-primary bg-muted/30 text-left text-xs flex items-center justify-between"
-                  >
-                    <span>
-                      Replace <strong>{cl.title}</strong> ({cl.side})
-                    </span>
-                    <span className="text-primary font-bold uppercase text-[10px]">Replace</span>
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => setReplacePrompt(null)}
-                className="w-full py-2 rounded-lg border border-border text-xs font-bold"
-              >
-                Keep Existing
-              </button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

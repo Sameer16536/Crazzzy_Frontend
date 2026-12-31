@@ -12,7 +12,7 @@ import {
 import { api } from '@/lib/api-client'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
 import { toast } from 'sonner'
-import type { BuilderConfig, CustomUploadResponse, PrintZone } from './types'
+import type { BuilderConfig, CustomUploadResponse } from './types'
 
 interface CustomUploadModalProps {
   open: boolean
@@ -20,8 +20,7 @@ interface CustomUploadModalProps {
   productId: number
   colorId: number | null
   sizeId: number | null
-  printZones: PrintZone[]
-  defaultPlacementKey: string
+  activeSide: 'FRONT' | 'BACK'
   config: BuilderConfig
   guestToken: string
   onApplyUpload: (
@@ -37,22 +36,18 @@ export function CustomUploadModal({
   productId,
   colorId,
   sizeId,
-  printZones,
-  defaultPlacementKey,
+  activeSide,
   config,
   guestToken,
   onApplyUpload,
 }: CustomUploadModalProps) {
   const fileRef = useRef<HTMLInputElement>(null)
-  const [placementKey, setPlacementKey] = useState(defaultPlacementKey)
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState<CustomUploadResponse | null>(null)
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const eligibleZones = printZones.filter((z) =>
-    config.allowedPlacements.includes(z.placementKey)
-  )
+  const targetPlacementKey = activeSide === 'BACK' ? 'back_centre' : 'front_centre'
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -70,7 +65,7 @@ export function CustomUploadModal({
     fd.append('productId', String(productId))
     if (sizeId) fd.append('sizeId', String(sizeId))
     if (colorId) fd.append('colorId', String(colorId))
-    fd.append('placementKey', placementKey)
+    fd.append('placementKey', targetPlacementKey)
     fd.append('guestToken', guestToken)
 
     setUploading(true)
@@ -95,42 +90,23 @@ export function CustomUploadModal({
       toast.error('Please acknowledge the custom artwork disclaimer.')
       return
     }
-    onApplyUpload(uploadResult, placementKey, true)
+    onApplyUpload(uploadResult, targetPlacementKey, true)
     onOpenChange(false)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="uppercase tracking-wider text-base font-black">
-            Upload Custom Artwork (+₹{config.customUploadPrice})
+          <DialogTitle className="uppercase tracking-wider text-sm font-black">
+            Upload Artwork for {activeSide}
           </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Target Print Zone */}
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Target Placement
-            </label>
-            <select
-              value={placementKey}
-              onChange={(e) => setPlacementKey(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-background border border-border text-xs font-semibold"
-            >
-              {eligibleZones.map((z) => (
-                <option key={z.placementKey} value={z.placementKey}>
-                  {z.name} ({z.side}) — Max {z.maxWidthInches}&quot; × {z.maxHeightInches}&quot;
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Dropzone */}
           <div
             onClick={() => !uploading && fileRef.current?.click()}
-            className="border-2 border-dashed border-border hover:border-primary/60 rounded-xl p-6 text-center cursor-pointer transition-colors bg-muted/20"
+            className="border-2 border-dashed border-border hover:border-primary/60 p-6 text-center cursor-pointer transition-colors bg-muted/20"
           >
             <input
               ref={fileRef}
@@ -142,32 +118,32 @@ export function CustomUploadModal({
             {uploading ? (
               <div className="flex flex-col items-center gap-2">
                 <Loader2 className="animate-spin text-primary" size={28} />
-                <p className="text-xs font-semibold">Validating file signature, DPI & dimensions...</p>
+                <p className="text-xs font-semibold">Checking image quality &amp; resolution...</p>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2">
-                <Upload className="text-primary" size={26} />
+                <Upload className="text-primary" size={24} />
                 <p className="text-xs font-bold text-foreground">
-                  Click to upload PNG (transparent recommended) or JPG
+                  Tap to upload PNG (transparent recommended) or JPG
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Max {config.maxUploadSizeMb} MB · Recommended {config.minDpiWarning}+ DPI · Auto-fits proportionally
+                  Max {config.maxUploadSizeMb} MB · Automatically fitted to the {activeSide.toLowerCase()} print area
                 </p>
               </div>
             )}
           </div>
 
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-xs font-semibold flex items-start gap-2">
+            <div className="p-3 bg-destructive/10 border border-destructive/30 text-destructive text-xs font-semibold flex items-start gap-2">
               <AlertTriangle size={15} className="shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {uploadResult && (
-            <div className="bg-muted/30 border border-border rounded-xl p-4 space-y-3">
+            <div className="bg-muted/30 border border-border p-4 space-y-3">
               <div className="flex items-center gap-4">
-                <div className="relative w-20 h-20 rounded-lg bg-white/80 border border-border shrink-0 overflow-hidden">
+                <div className="relative w-16 h-16 bg-white border border-border shrink-0 overflow-hidden">
                   <Image
                     src={resolveImageUrl(uploadResult.previewUrl)}
                     alt={uploadResult.originalFilename}
@@ -178,12 +154,7 @@ export function CustomUploadModal({
                 <div className="text-xs space-y-1 min-w-0">
                   <p className="font-bold text-foreground truncate">{uploadResult.originalFilename}</p>
                   <p className="text-muted-foreground font-mono">
-                    {uploadResult.widthPx} × {uploadResult.heightPx} px ·{' '}
-                    {uploadResult.hasTransparency ? 'Transparent PNG' : 'Opaque'}
-                  </p>
-                  <p className="text-primary font-semibold font-mono">
-                    Auto-fit: {uploadResult.recommendedPhysicalWidthInches}&quot; ×{' '}
-                    {uploadResult.recommendedPhysicalHeightInches}&quot; (~{uploadResult.effectiveDpiAtRecommendedSize} DPI)
+                    {uploadResult.widthPx} × {uploadResult.heightPx} px
                   </p>
                 </div>
               </div>
@@ -193,7 +164,7 @@ export function CustomUploadModal({
                   {uploadResult.warnings.map((w, i) => (
                     <div
                       key={i}
-                      className={`p-2 rounded-lg text-[11px] flex items-start gap-2 ${
+                      className={`p-2 text-[11px] flex items-start gap-2 ${
                         w.severity === 'warning'
                           ? 'bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400'
                           : 'bg-blue-500/10 border border-blue-500/30 text-blue-600 dark:text-blue-400'
@@ -209,7 +180,7 @@ export function CustomUploadModal({
           )}
 
           {/* Mandatory Custom Upload Disclaimer */}
-          <div className="p-3.5 rounded-xl bg-muted/40 border border-border text-[11px] text-muted-foreground space-y-2 leading-relaxed">
+          <div className="p-3.5 bg-muted/40 border border-border text-[11px] text-muted-foreground space-y-2 leading-relaxed">
             <p>
               Please review your uploaded artwork and T-shirt preview carefully before placing your order.
               The digital preview is an approximate representation of the final product. Minor variations in
@@ -217,7 +188,7 @@ export function CustomUploadModal({
             </p>
             <p>Ensure your uploaded artwork has sufficient resolution and quality.</p>
             <p className="font-semibold text-foreground">
-              Support Email: {config.disclaimerEmail} · Phone: {config.disclaimerPhone}
+              Support: {config.disclaimerEmail} · {config.disclaimerPhone}
             </p>
             <label className="flex items-start gap-2 pt-1 text-foreground font-semibold cursor-pointer">
               <input
@@ -234,10 +205,10 @@ export function CustomUploadModal({
             type="button"
             disabled={!uploadResult || !disclaimerAccepted}
             onClick={handleApply}
-            className="w-full py-3 rounded-xl bg-primary text-primary-foreground font-black uppercase tracking-widest text-xs disabled:opacity-40 inline-flex items-center justify-center gap-2"
+            className="w-full py-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-xs disabled:opacity-40 inline-flex items-center justify-center gap-2"
           >
             <CheckCircle2 size={15} />
-            Apply Custom Artwork to T-Shirt
+            Apply to {activeSide}
           </button>
         </div>
       </DialogContent>

@@ -31,7 +31,7 @@ export function AdminRulesZonesTab({
     customUploadEnabled: globalConfig.customUploadEnabled ?? true,
     customUploadPrice: String(globalConfig.customUploadPrice ?? 149),
     addonsEnabled: globalConfig.addonsEnabled ?? true,
-    maxUploadSizeMb: String(globalConfig.maxUploadSizeMb ?? 25),
+    maxUploadSizeMb: String(globalConfig.maxUploadSizeMb ?? 10),
     minDpiWarning: String(globalConfig.minDpiWarning ?? 150),
     minDpiBlock: String(globalConfig.minDpiBlock ?? 72),
     frontPlacementFee: String(globalConfig.frontPlacementFee ?? 0),

@@ -35,7 +35,7 @@ export default function AdminTshirtsPage() {
         api.get<any>('/admin/builder/colors'),
         api.get<any>('/admin/builder/sizes'),
         api.get<any>('/admin/builder/categories'),
-        api.get<any>('/admin/builder/designs?limit=100'),
+        api.get<any>('/admin/builder/designs?limit=500'),
         api.get<any>('/admin/builder/addons'),
         api.get<any>('/admin/builder/print-zones'),
         api.get<any>('/admin/builder/config'),

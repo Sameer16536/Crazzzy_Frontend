@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { ShoppingBag, ChevronUp, Loader2, Save } from 'lucide-react'
-import type { QuoteResult } from './types'
+import type { CanvasLayer, QuoteResult } from './types'
+import { CustomTshirtThumbnail } from './custom-design-preview'
 
 interface StickyPurchaseBarProps {
   quote: QuoteResult | null
@@ -12,6 +13,13 @@ interface StickyPurchaseBarProps {
   hasLayers: boolean
   isEditingExisting?: boolean
   onAddToCart: (mode?: 'update' | 'new') => void
+  miniPreview?: {
+    frontImage: string
+    backImage: string
+    activeSide: 'FRONT' | 'BACK'
+    layers: CanvasLayer[]
+    onOpenPreview: () => void
+  }
 }
 
 export function StickyPurchaseBar({
@@ -22,6 +30,7 @@ export function StickyPurchaseBar({
   hasLayers,
   isEditingExisting = false,
   onAddToCart,
+  miniPreview,
 }: StickyPurchaseBarProps) {
   const [showBreakdown, setShowBreakdown] = useState(false)
 
@@ -43,7 +52,28 @@ export function StickyPurchaseBar({
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-4 min-w-0">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          {miniPreview && (
+            <CustomTshirtThumbnail
+              frontImage={miniPreview.frontImage}
+              backImage={miniPreview.backImage}
+              preferredSide={miniPreview.activeSide}
+              layers={miniPreview.layers.map((l) => ({
+                label: l.title,
+                side: l.side,
+                placementKey: l.placementKey,
+                previewUrl: l.previewUrl,
+                normX: l.normX,
+                normY: l.normY,
+                normWidth: l.normWidth,
+                normHeight: l.normHeight,
+                rotationDeg: l.rotationDeg,
+              }))}
+              alt="Live tee preview"
+              onClick={miniPreview.onOpenPreview}
+              className="md:hidden w-11"
+            />
+          )}
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               Total {quote ? `(${quote.quantity}x)` : ''}

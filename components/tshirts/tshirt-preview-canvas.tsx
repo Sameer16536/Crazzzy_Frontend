@@ -5,7 +5,6 @@ import Konva from 'konva'
 import { RotateCcw, Upload, X, Sparkles, Maximize2, Loader2 } from 'lucide-react'
 import type { CanvasLayer, PrintZone } from './types'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
-import { CustomTshirtThumbnail } from './custom-design-preview'
 
 interface TshirtPreviewCanvasProps {
   mockupUrl: string | null
@@ -20,6 +19,7 @@ interface TshirtPreviewCanvasProps {
   onResetAll: () => void
   onOpenCustomUpload?: () => void
   onJumpToAddons?: () => void
+  onOpenZoomModal?: () => void
   customUploadEnabled: boolean
 }
 
@@ -52,6 +52,7 @@ export function TshirtPreviewCanvas({
   onResetAll,
   onOpenCustomUpload,
   onJumpToAddons,
+  onOpenZoomModal,
   customUploadEnabled,
 }: TshirtPreviewCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -399,15 +400,26 @@ export function TshirtPreviewCanvas({
         </div>
       )}
 
-      {/* Studio Garment Stage */}
-      <div className="relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
+      {/* Studio Garment Stage — compact centered Amazon-style box on mobile, full sticky stage on tablet/desktop */}
+      <div className="w-full max-w-[270px] sm:max-w-[320px] md:max-w-full mx-auto relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
         <div
           ref={containerRef}
-          className="w-full max-w-[380px] sm:max-w-[400px] md:max-w-[440px] aspect-[1/0.88] select-none mx-auto"
+          className="w-full md:max-w-[440px] aspect-[1/0.88] select-none mx-auto"
         />
         <span className="hidden sm:inline-block absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
           {activeSide} View
         </span>
+        {onOpenZoomModal && (
+          <button
+            type="button"
+            onClick={onOpenZoomModal}
+            aria-label="Zoom preview"
+            className="absolute bottom-2 right-2 bg-neutral-900/80 hover:bg-neutral-900 text-white p-1.5 rounded-sm inline-flex items-center gap-1 text-[10px] font-semibold"
+          >
+            <Maximize2 size={12} />
+            <span className="hidden sm:inline">Zoom</span>
+          </button>
+        )}
         {isLoadingShirt && (
           <span className="absolute top-2.5 right-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-semibold inline-flex items-center gap-1.5">
             <Loader2 size={11} className="animate-spin" />
@@ -544,98 +556,6 @@ export function TshirtPreviewCanvas({
             })}
         </div>
       )}
-    </div>
-  )
-}
-
-interface TshirtMobileMiniBarProps {
-  frontMockupUrl: string
-  backMockupUrl: string
-  activeSide: 'FRONT' | 'BACK'
-  onSwitchSide: (side: 'FRONT' | 'BACK') => void
-  layers: CanvasLayer[]
-  onOpenZoomModal: () => void
-}
-
-export function TshirtMobileMiniBar({
-  frontMockupUrl,
-  backMockupUrl,
-  activeSide,
-  onSwitchSide,
-  layers,
-  onOpenZoomModal,
-}: TshirtMobileMiniBarProps) {
-  const frontMain = layers.find((l) => l.side === 'FRONT' && l.layerType !== 'ADDON')
-  const backMain = layers.find((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
-  const previewLayers = layers.map((l) => ({
-    label: l.title,
-    side: l.side,
-    placementKey: l.placementKey,
-    previewUrl: l.previewUrl,
-    normX: l.normX,
-    normY: l.normY,
-    normWidth: l.normWidth,
-    normHeight: l.normHeight,
-    rotationDeg: l.rotationDeg,
-  }))
-
-  return (
-    <div className="md:hidden sticky top-16 z-30 -mx-4 px-3 py-2 bg-background/95 backdrop-blur-md border-b border-border/80 shadow-md flex items-center gap-2.5 font-[var(--font-body)]">
-      <CustomTshirtThumbnail
-        frontImage={frontMockupUrl}
-        backImage={backMockupUrl}
-        preferredSide={activeSide}
-        layers={previewLayers}
-        alt="Live tee preview"
-        onClick={onOpenZoomModal}
-        className="w-14"
-      />
-
-      <div className="flex-1 min-w-0 space-y-1">
-        <div className="inline-flex border border-border bg-card p-0.5">
-          {(['FRONT', 'BACK'] as const).map((side) => {
-            const active = activeSide === side
-            const has = side === 'FRONT' ? Boolean(frontMain) : Boolean(backMain)
-            return (
-              <button
-                key={side}
-                type="button"
-                onClick={() => onSwitchSide(side)}
-                className={`px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${
-                  active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-                }`}
-              >
-                {side}
-                {has && (
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      active ? 'bg-primary-foreground' : 'bg-primary'
-                    }`}
-                  />
-                )}
-              </button>
-            )
-          })}
-        </div>
-        <p className="text-[11px] text-muted-foreground truncate">
-          {activeSide === 'FRONT'
-            ? frontMain
-              ? `Front: ${frontMain.title}`
-              : 'Tap any design below'
-            : backMain
-            ? `Back: ${backMain.title}`
-            : 'Tap any design for Back (+₹100)'}
-        </p>
-      </div>
-
-      <button
-        type="button"
-        onClick={onOpenZoomModal}
-        className="px-2.5 py-1.5 border border-primary/50 bg-primary/10 text-primary text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
-      >
-        <Maximize2 size={12} />
-        Zoom
-      </button>
     </div>
   )
 }

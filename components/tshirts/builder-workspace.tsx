@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Loader2, CheckCircle2, PlusCircle, ShoppingBag, RotateCcw, Sparkles, Upload } from 'lucide-react'
@@ -8,7 +8,7 @@ import { api } from '@/lib/api-client'
 import { useAppDispatch } from '@/lib/store/hooks'
 import { addToCart, updateCartItemConfig } from '@/lib/store/slices/cart-slice'
 import { toast } from 'sonner'
-import { TshirtPreviewCanvas, TshirtMobileMiniBar } from './tshirt-preview-canvas'
+import { TshirtPreviewCanvas } from './tshirt-preview-canvas'
 import { VariantSelector } from './variant-selector'
 import { DesignBrowser } from './design-browser'
 import { AddonRecommendations, type AddonSlotKey } from './addon-recommendations'
@@ -64,8 +64,6 @@ export function BuilderWorkspace() {
   const [activeSide, setActiveSide] = useState<'FRONT' | 'BACK'>('FRONT')
   const [layers, setLayers] = useState<CanvasLayer[]>([])
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
-  const previewStageSentinelRef = useRef<HTMLDivElement>(null)
-  const [showMobileMiniBar, setShowMobileMiniBar] = useState(false)
 
   // Catalog Browser state
   const [categoryTree, setCategoryTree] = useState<DesignCategoryNode[]>([])
@@ -742,19 +740,6 @@ export function BuilderWorkspace() {
     (l) => l.layerType === 'DESIGN' || l.layerType === 'CUSTOM_UPLOAD'
   )
 
-  useEffect(() => {
-    const el = previewStageSentinelRef.current
-    if (!el) return
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        setShowMobileMiniBar(!entry.isIntersecting)
-      },
-      { rootMargin: '-72px 0px 0px 0px', threshold: 0 }
-    )
-    obs.observe(el)
-    return () => obs.disconnect()
-  }, [loading])
-
   const handleJumpToAddons = useCallback(() => {
     setAddonsOpen(true)
     setTimeout(() => {
@@ -846,18 +831,6 @@ export function BuilderWorkspace() {
           )}
         </div>
 
-        {/* Sticky Horizontal Mini-Bar on Mobile ONLY after scrolling past main preview */}
-        {showMobileMiniBar && (
-          <TshirtMobileMiniBar
-            frontMockupUrl={currentFrontMockup}
-            backMockupUrl={currentBackMockup}
-            activeSide={activeSide}
-            onSwitchSide={setActiveSide}
-            layers={layers}
-            onOpenZoomModal={() => setZoomPreviewOpen(true)}
-          />
-        )}
-
         {/* Multi-Tee / Editing Cart Status Banner */}
         {(loadedFromConfigId || lastAddedCount > 0) && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-primary/10 border border-primary/30 text-xs">
@@ -898,31 +871,30 @@ export function BuilderWorkspace() {
 
         {/* 2-Column Split Studio from 768px+ (Tablet/Desktop) */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-7 items-start">
-          {/* LEFT: Static on Mobile (collapses to 76px mini-bar on scroll), Sticky Left Column on Tablet/Desktop */}
+          {/* LEFT: Natural Amazon-style scroll on mobile (no sticky jumpiness), Sticky Left Column on Tablet/Desktop */}
           <div className="md:col-span-5 min-w-0 md:sticky md:top-20 z-20">
-            <div ref={previewStageSentinelRef}>
-              <TshirtPreviewCanvas
-                mockupUrl={activeMockupUrl}
-                preloadUrls={preloadMockupUrls}
-                colorSlug={activeColor?.slug || 'black'}
-                activeSide={activeSide}
-                onSwitchSide={setActiveSide}
-                layers={layers}
-                activePrintZones={activePrintZones}
-                onRemoveLayer={(uid) => setLayers((prev) => prev.filter((l) => l.uid !== uid))}
-                onClearSide={(side) =>
-                  setLayers((prev) => prev.filter((l) => !(l.side === side && l.layerType !== 'ADDON')))
-                }
-                onResetAll={() => {
-                  setLayers([])
-                  setDisclaimerAccepted(false)
-                  setActiveSide('FRONT')
-                }}
-                onOpenCustomUpload={() => setCustomUploadOpen(true)}
-                onJumpToAddons={activeProduct.config.addonsEnabled && addons.length > 0 ? handleJumpToAddons : undefined}
-                customUploadEnabled={Boolean(activeProduct.config.customUploadEnabled)}
-              />
-            </div>
+            <TshirtPreviewCanvas
+              mockupUrl={activeMockupUrl}
+              preloadUrls={preloadMockupUrls}
+              colorSlug={activeColor?.slug || 'black'}
+              activeSide={activeSide}
+              onSwitchSide={setActiveSide}
+              layers={layers}
+              activePrintZones={activePrintZones}
+              onRemoveLayer={(uid) => setLayers((prev) => prev.filter((l) => l.uid !== uid))}
+              onClearSide={(side) =>
+                setLayers((prev) => prev.filter((l) => !(l.side === side && l.layerType !== 'ADDON')))
+              }
+              onResetAll={() => {
+                setLayers([])
+                setDisclaimerAccepted(false)
+                setActiveSide('FRONT')
+              }}
+              onOpenCustomUpload={() => setCustomUploadOpen(true)}
+              onJumpToAddons={activeProduct.config.addonsEnabled && addons.length > 0 ? handleJumpToAddons : undefined}
+              onOpenZoomModal={() => setZoomPreviewOpen(true)}
+              customUploadEnabled={Boolean(activeProduct.config.customUploadEnabled)}
+            />
 
             {/* Mobile-only Scrollable Action Buttons cleanly placed under preview */}
             <div className="md:hidden grid grid-cols-2 gap-2 mt-2.5">
@@ -1076,6 +1048,13 @@ export function BuilderWorkspace() {
         hasLayers={hasMainDesign}
         isEditingExisting={Boolean(loadedFromConfigId)}
         onAddToCart={handleAddToCart}
+        miniPreview={{
+          frontImage: currentFrontMockup,
+          backImage: currentBackMockup,
+          activeSide,
+          layers,
+          onOpenPreview: () => setZoomPreviewOpen(true),
+        }}
       />
 
       {/* Custom Upload Modal */}

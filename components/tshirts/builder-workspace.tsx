@@ -740,6 +740,16 @@ export function BuilderWorkspace() {
     (l) => l.layerType === 'DESIGN' || l.layerType === 'CUSTOM_UPLOAD'
   )
 
+  const preloadMockupUrls = useMemo(
+    () =>
+      activeProduct
+        ? activeProduct.mockups
+            .filter((m) => m.side === activeSide && !m.imageUrl.includes('images.unsplash.com'))
+            .map((m) => m.imageUrl)
+        : [],
+    [activeProduct, activeSide]
+  )
+
   const handleJumpToAddons = useCallback(() => {
     setAddonsOpen(true)
     setTimeout(() => {
@@ -780,13 +790,6 @@ export function BuilderWorkspace() {
   )
   const outOfStock = !activeVariant || activeVariant.stock < quantity
   const displayTags = scopedTags.length > 0 ? scopedTags : globalTags
-  const preloadMockupUrls = useMemo(
-    () =>
-      activeProduct.mockups
-        .filter((m) => m.side === activeSide && !m.imageUrl.includes('images.unsplash.com'))
-        .map((m) => m.imageUrl),
-    [activeProduct.mockups, activeSide]
-  )
   const activeColorSlug = activeColor?.slug || 'black'
   const currentFrontMockup =
     activeProduct.mockups.find(

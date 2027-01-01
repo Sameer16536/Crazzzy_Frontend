@@ -51,55 +51,71 @@ interface LayeredShirtViewProps {
   layers: PreviewLayerItem[]
   side: 'FRONT' | 'BACK'
   label?: string
+  bordered?: boolean
 }
 
-function LayeredShirtView({ mockupUrl, layers, side, label }: LayeredShirtViewProps) {
+function LayeredShirtView({
+  mockupUrl,
+  layers,
+  side,
+  label,
+  bordered = true,
+}: LayeredShirtViewProps) {
   const sideLayers = layers.filter((l) => l.side === side)
   const resolvedMockup = resolveImageUrl(mockupUrl) || mockupUrl
 
   return (
-    <div className="relative w-full aspect-[3/4] bg-[#F4F3F0] overflow-hidden border border-border/60 select-none">
-      <img
-        src={resolvedMockup}
-        alt={`${side} T-shirt preview`}
-        className="absolute inset-0 w-full h-full object-fill pointer-events-none"
-      />
-      {sideLayers.map((layer, idx) => {
-        const rawSrc = layer.previewUrl || layer.thumbnailUrl
-        const artSrc = rawSrc ? resolveImageUrl(rawSrc) || rawSrc : ''
-        if (!artSrc) return null
-        const fallback =
-          FALLBACK_ZONES[layer.placementKey] ||
-          (side === 'BACK' ? FALLBACK_ZONES.back_centre : FALLBACK_ZONES.front_centre)
-        const x = layer.normX ?? fallback.normX
-        const y = layer.normY ?? fallback.normY
-        const w = layer.normWidth ?? fallback.normWidth
-        const h = layer.normHeight ?? fallback.normHeight
-        const rot = layer.rotationDeg ?? fallback.rotationDeg
+    <div
+      className={`relative w-full aspect-[1/0.92] bg-[#F4F3F0] overflow-hidden select-none ${
+        bordered ? 'border border-border/60' : ''
+      }`}
+    >
+      {/* Keep inner 3:4 frame vertically centered to trim blank top/bottom studio padding */}
+      <div
+        style={{ position: 'absolute', left: 0, right: 0, top: '-22.46%', height: '144.93%' }}
+      >
+        <img
+          src={resolvedMockup}
+          alt={`${side} T-shirt preview`}
+          className="absolute inset-0 w-full h-full object-fill pointer-events-none"
+        />
+        {sideLayers.map((layer, idx) => {
+          const rawSrc = layer.previewUrl || layer.thumbnailUrl
+          const artSrc = rawSrc ? resolveImageUrl(rawSrc) || rawSrc : ''
+          if (!artSrc) return null
+          const fallback =
+            FALLBACK_ZONES[layer.placementKey] ||
+            (side === 'BACK' ? FALLBACK_ZONES.back_centre : FALLBACK_ZONES.front_centre)
+          const x = layer.normX ?? fallback.normX
+          const y = layer.normY ?? fallback.normY
+          const w = layer.normWidth ?? fallback.normWidth
+          const h = layer.normHeight ?? fallback.normHeight
+          const rot = layer.rotationDeg ?? fallback.rotationDeg
 
-        return (
-          <div
-            key={`${layer.placementKey}-${idx}`}
-            style={{
-              left: `${x * 100}%`,
-              top: `${y * 100}%`,
-              width: `${w * 100}%`,
-              height: `${h * 100}%`,
-              transform: rot ? `rotate(${rot}deg)` : undefined,
-              transformOrigin: 'top left',
-            }}
-            className="absolute flex items-center justify-center pointer-events-none"
-          >
-            <img
-              src={artSrc}
-              alt={layer.label}
-              className="max-w-full max-h-full w-full h-full object-contain"
-            />
-          </div>
-        )
-      })}
+          return (
+            <div
+              key={`${layer.placementKey}-${idx}`}
+              style={{
+                left: `${x * 100}%`,
+                top: `${y * 100}%`,
+                width: `${w * 100}%`,
+                height: `${h * 100}%`,
+                transform: rot ? `rotate(${rot}deg)` : undefined,
+                transformOrigin: 'top left',
+              }}
+              className="absolute flex items-center justify-center pointer-events-none"
+            >
+              <img
+                src={artSrc}
+                alt={layer.label}
+                className="max-w-full max-h-full w-full h-full object-contain"
+              />
+            </div>
+          )
+        })}
+      </div>
       {label && (
-        <span className="absolute top-2 left-2 px-2 py-0.5 bg-neutral-900/85 text-white text-[9px] font-black uppercase tracking-widest">
+        <span className="absolute top-2 left-2 px-2 py-0.5 bg-neutral-900/85 text-white text-[9px] font-black uppercase tracking-widest z-10">
           {label}
         </span>
       )}
@@ -110,6 +126,7 @@ function LayeredShirtView({ mockupUrl, layers, side, label }: LayeredShirtViewPr
 interface CustomTshirtThumbnailProps {
   frontImage?: string
   backImage?: string
+  preferredSide?: 'FRONT' | 'BACK'
   layers?: PreviewLayerItem[]
   alt: string
   onClick?: () => void
@@ -119,6 +136,7 @@ interface CustomTshirtThumbnailProps {
 export function CustomTshirtThumbnail({
   frontImage,
   backImage,
+  preferredSide,
   layers = [],
   alt,
   onClick,
@@ -127,7 +145,8 @@ export function CustomTshirtThumbnail({
   const { front, back } = deriveMockupPair(frontImage, backImage)
   const hasFrontLayer = layers.some((l) => l.side === 'FRONT')
   const hasBackLayer = layers.some((l) => l.side === 'BACK')
-  const primarySide: 'FRONT' | 'BACK' = !hasFrontLayer && hasBackLayer ? 'BACK' : 'FRONT'
+  const primarySide: 'FRONT' | 'BACK' =
+    preferredSide || (!hasFrontLayer && hasBackLayer ? 'BACK' : 'FRONT')
   const primaryMockup = primarySide === 'BACK' ? back : front
 
   return (
@@ -135,10 +154,15 @@ export function CustomTshirtThumbnail({
       type="button"
       onClick={onClick}
       title={`Preview applied designs for ${alt}`}
-      className={`group relative aspect-[3/4] rounded-lg overflow-hidden border border-border bg-[#F4F3F0] shrink-0 text-left transition-all hover:ring-2 hover:ring-primary cursor-pointer ${className}`}
+      className={`group relative aspect-[1/0.92] rounded-md overflow-hidden border border-border bg-[#F4F3F0] shrink-0 text-left transition-all hover:ring-2 hover:ring-primary cursor-pointer ${className}`}
     >
-      <LayeredShirtView mockupUrl={primaryMockup} layers={layers} side={primarySide} />
-      <span className="absolute inset-x-0 bottom-0 bg-black/75 text-white text-[8px] font-black uppercase tracking-widest py-1 px-1.5 flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <LayeredShirtView
+        mockupUrl={primaryMockup}
+        layers={layers}
+        side={primarySide}
+        bordered={false}
+      />
+      <span className="hidden sm:flex absolute inset-x-0 bottom-0 bg-black/75 text-white text-[8px] font-black uppercase tracking-widest py-1 px-1.5 items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
         <Eye size={10} /> Preview
       </span>
     </button>

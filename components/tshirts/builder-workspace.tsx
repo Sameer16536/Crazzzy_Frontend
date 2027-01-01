@@ -13,6 +13,7 @@ import { VariantSelector } from './variant-selector'
 import { DesignBrowser } from './design-browser'
 import { AddonRecommendations, type AddonSlotKey } from './addon-recommendations'
 import { CustomUploadModal } from './custom-upload-modal'
+import { CustomTshirtPreviewModal } from './custom-design-preview'
 import { StickyPurchaseBar } from './sticky-purchase-bar'
 import type {
   BuilderAddon,
@@ -86,6 +87,7 @@ export function BuilderWorkspace() {
   const [quoting, setQuoting] = useState(false)
   const [addingToCart, setAddingToCart] = useState(false)
   const [customUploadOpen, setCustomUploadOpen] = useState(false)
+  const [zoomPreviewOpen, setZoomPreviewOpen] = useState(false)
 
   // 1. Initial Bootstrap
   useEffect(() => {
@@ -852,7 +854,7 @@ export function BuilderWorkspace() {
             activeSide={activeSide}
             onSwitchSide={setActiveSide}
             layers={layers}
-            onExpandToTop={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            onOpenZoomModal={() => setZoomPreviewOpen(true)}
           />
         )}
 
@@ -1087,6 +1089,29 @@ export function BuilderWorkspace() {
         config={activeProduct.config}
         guestToken={guestToken}
         onApplyUpload={handleApplyCustomUpload}
+      />
+
+      {/* In-Place Large Front & Back Live Preview Modal (preserves scroll position on mobile) */}
+      <CustomTshirtPreviewModal
+        open={zoomPreviewOpen}
+        onOpenChange={setZoomPreviewOpen}
+        title={activeProduct.title}
+        subtitle={`${activeColor?.name || 'Custom'} · Size ${
+          sizes.find((s) => s.id === selectedSizeId)?.name || ''
+        }`.trim()}
+        frontImage={currentFrontMockup}
+        backImage={currentBackMockup}
+        layers={layers.map((l) => ({
+          label: l.title,
+          side: l.side,
+          placementKey: l.placementKey,
+          previewUrl: l.previewUrl,
+          normX: l.normX,
+          normY: l.normY,
+          normWidth: l.normWidth,
+          normHeight: l.normHeight,
+          rotationDeg: l.rotationDeg,
+        }))}
       />
     </div>
   )

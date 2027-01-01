@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Konva from 'konva'
-import { RotateCcw, Upload, X, Sparkles, ArrowUp, Loader2 } from 'lucide-react'
+import { RotateCcw, Upload, X, Sparkles, Maximize2, Loader2 } from 'lucide-react'
 import type { CanvasLayer, PrintZone } from './types'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
 import { CustomTshirtThumbnail } from './custom-design-preview'
@@ -23,7 +23,8 @@ interface TshirtPreviewCanvasProps {
   customUploadEnabled: boolean
 }
 
-const ASPECT_RATIO = 3 / 4 // matches 720x960 flat-lay studio mockups
+const ASPECT_RATIO = 3 / 4 // logical basis for 720x960 flat-lay studio mockups
+const STAGE_VISIBLE_RATIO = 0.92 // trims top/bottom empty mockup margin so tee fills canvas nicely
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -56,7 +57,7 @@ export function TshirtPreviewCanvas({
   const stageRef = useRef<Konva.Stage | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
   const lastShirtImgRef = useRef<HTMLImageElement | null>(null)
-  const [stageSize, setStageSize] = useState({ width: 420, height: 560 })
+  const [stageSize, setStageSize] = useState({ width: 380, height: Math.round(380 * STAGE_VISIBLE_RATIO) })
   const [loadedTick, setLoadedTick] = useState(0)
   const [isLoadingShirt, setIsLoadingShirt] = useState(false)
   const [showGuide, setShowGuide] = useState(true)
@@ -89,8 +90,8 @@ export function TshirtPreviewCanvas({
     const el = containerRef.current
     if (!el) return
     const update = () => {
-      const w = Math.max(200, Math.min(460, el.clientWidth))
-      const h = Math.round(w / ASPECT_RATIO)
+      const w = Math.max(220, Math.min(460, el.clientWidth))
+      const h = Math.round(w * STAGE_VISIBLE_RATIO)
       setStageSize({ width: w, height: h })
     }
     update()
@@ -180,10 +181,15 @@ export function TshirtPreviewCanvas({
     const stage = stageRef.current
     stage.destroyChildren()
     const { width: W, height: H } = stageSize
+    const logicalH = Math.round(W / ASPECT_RATIO)
+    const yOffset = -Math.round((logicalH - H) / 2)
 
-    // Layer 1: Flat-Lay Studio Garment Photo (keeps last image visible while new color loads — zero blank flash!)
-    const baseLayer = new Konva.Layer({ listening: false })
-    baseLayer.add(new Konva.Rect({ x: 0, y: 0, width: W, height: H, fill: '#f3f2ef' }))
+    // Layer 1: Background fill + centered Flat-Lay Studio Garment Photo (zero blank flash on color change)
+    const bgLayer = new Konva.Layer({ listening: false })
+    bgLayer.add(new Konva.Rect({ x: 0, y: 0, width: W, height: H, fill: '#f3f2ef' }))
+    stage.add(bgLayer)
+
+    const baseLayer = new Konva.Layer({ listening: false, y: yOffset })
 
     const exactShirt = imageCacheRef.current.get(resolvedShirtSrc)
     if (exactShirt) {
@@ -191,14 +197,14 @@ export function TshirtPreviewCanvas({
     }
     const shirtImg = exactShirt || lastShirtImgRef.current
     if (shirtImg) {
-      const scale = Math.min(W / shirtImg.width, H / shirtImg.height)
+      const scale = Math.min(W / shirtImg.width, logicalH / shirtImg.height)
       const drawW = shirtImg.width * scale
       const drawH = shirtImg.height * scale
       baseLayer.add(
         new Konva.Image({
           image: shirtImg,
           x: (W - drawW) / 2,
-          y: (H - drawH) / 2,
+          y: (logicalH - drawH) / 2,
           width: drawW,
           height: drawH,
           opacity: exactShirt ? 1 : 0.72,
@@ -210,9 +216,9 @@ export function TshirtPreviewCanvas({
       baseLayer.add(
         new Konva.Rect({
           x: mainZone.normX * W,
-          y: mainZone.normY * H,
+          y: mainZone.normY * logicalH,
           width: mainZone.normWidth * W,
-          height: mainZone.normHeight * H,
+          height: mainZone.normHeight * logicalH,
           stroke: 'rgba(212, 175, 55, 0.45)',
           strokeWidth: 1,
           dash: [5, 4],
@@ -222,8 +228,8 @@ export function TshirtPreviewCanvas({
     }
     stage.add(baseLayer)
 
-    // Layer 2: Fixed, proportional artwork layers
-    const artLayer = new Konva.Layer({ listening: false })
+    // Layer 2: Fixed, proportional artwork layers synced to logical 3:4 mockup bounds
+    const artLayer = new Konva.Layer({ listening: false, y: yOffset })
     const priority: Record<CanvasLayer['layerType'], number> = {
       DESIGN: 1,
       CUSTOM_UPLOAD: 2,
@@ -235,9 +241,9 @@ export function TshirtPreviewCanvas({
       const url = layer.previewUrl ? resolveImageUrl(layer.previewUrl) : null
       const imgEl = url ? imageCacheRef.current.get(url) : null
       const boxX = layer.normX * W
-      const boxY = layer.normY * H
+      const boxY = layer.normY * logicalH
       const boxW = layer.normWidth * W
-      const boxH = layer.normHeight * H
+      const boxH = layer.normHeight * logicalH
 
       if (!imgEl) {
         if (layer.layerType === 'ADDON') {
@@ -387,7 +393,7 @@ export function TshirtPreviewCanvas({
       <div className="relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
         <div
           ref={containerRef}
-          className="w-full max-w-[270px] sm:max-w-[330px] md:max-w-[440px] aspect-[3/4] select-none"
+          className="w-full max-w-[380px] sm:max-w-[400px] md:max-w-[440px] aspect-[1/0.92] select-none mx-auto"
         />
         <span className="hidden sm:inline-block absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
           {activeSide} View
@@ -538,7 +544,7 @@ interface TshirtMobileMiniBarProps {
   activeSide: 'FRONT' | 'BACK'
   onSwitchSide: (side: 'FRONT' | 'BACK') => void
   layers: CanvasLayer[]
-  onExpandToTop: () => void
+  onOpenZoomModal: () => void
 }
 
 export function TshirtMobileMiniBar({
@@ -547,7 +553,7 @@ export function TshirtMobileMiniBar({
   activeSide,
   onSwitchSide,
   layers,
-  onExpandToTop,
+  onOpenZoomModal,
 }: TshirtMobileMiniBarProps) {
   const frontMain = layers.find((l) => l.side === 'FRONT' && l.layerType !== 'ADDON')
   const backMain = layers.find((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
@@ -564,14 +570,15 @@ export function TshirtMobileMiniBar({
   }))
 
   return (
-    <div className="md:hidden sticky top-16 z-30 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-md border-b border-border/80 shadow-md flex items-center gap-3 font-[var(--font-body)]">
+    <div className="md:hidden sticky top-16 z-30 -mx-4 px-3 py-2 bg-background/95 backdrop-blur-md border-b border-border/80 shadow-md flex items-center gap-2.5 font-[var(--font-body)]">
       <CustomTshirtThumbnail
-        frontImage={activeSide === 'BACK' ? backMockupUrl : frontMockupUrl}
+        frontImage={frontMockupUrl}
         backImage={backMockupUrl}
-        layers={previewLayers.filter((l) => l.side === activeSide)}
-        alt="Live tee mini preview"
-        onClick={onExpandToTop}
-        className="w-12"
+        preferredSide={activeSide}
+        layers={previewLayers}
+        alt="Live tee preview"
+        onClick={onOpenZoomModal}
+        className="w-14"
       />
 
       <div className="flex-1 min-w-0 space-y-1">
@@ -604,20 +611,20 @@ export function TshirtMobileMiniBar({
           {activeSide === 'FRONT'
             ? frontMain
               ? `Front: ${frontMain.title}`
-              : 'Pick a Front design below'
+              : 'Tap any design below'
             : backMain
             ? `Back: ${backMain.title}`
-            : 'Pick a Back design (+₹100)'}
+            : 'Tap any design for Back (+₹100)'}
         </p>
       </div>
 
       <button
         type="button"
-        onClick={onExpandToTop}
-        className="px-2.5 py-1.5 border border-border bg-card text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+        onClick={onOpenZoomModal}
+        className="px-2.5 py-1.5 border border-primary/50 bg-primary/10 text-primary text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
       >
-        <ArrowUp size={12} />
-        Preview
+        <Maximize2 size={12} />
+        Zoom
       </button>
     </div>
   )

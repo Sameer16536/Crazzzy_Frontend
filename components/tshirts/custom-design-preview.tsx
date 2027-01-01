@@ -66,13 +66,21 @@ function LayeredShirtView({
 
   return (
     <div
-      className={`relative w-full aspect-[1/0.92] bg-[#F4F3F0] overflow-hidden select-none ${
+      className={`relative w-full aspect-[1/0.88] bg-[#F4F3F0] overflow-hidden select-none ${
         bordered ? 'border border-border/60' : ''
       }`}
     >
-      {/* Keep inner 3:4 frame vertically centered to trim blank top/bottom studio padding */}
+      {/* Keep inner 3:4 frame centered and zoomed slightly to trim excess whitespace on all sides */}
       <div
-        style={{ position: 'absolute', left: 0, right: 0, top: '-22.46%', height: '144.93%' }}
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: '-25.76%',
+          height: '151.52%',
+          transform: 'scale(1.05)',
+          transformOrigin: 'center center',
+        }}
       >
         <img
           src={resolvedMockup}
@@ -154,7 +162,7 @@ export function CustomTshirtThumbnail({
       type="button"
       onClick={onClick}
       title={`Preview applied designs for ${alt}`}
-      className={`group relative aspect-[1/0.92] rounded-md overflow-hidden border border-border bg-[#F4F3F0] shrink-0 text-left transition-all hover:ring-2 hover:ring-primary cursor-pointer ${className}`}
+      className={`group relative aspect-[1/0.88] rounded-md overflow-hidden border border-border bg-[#F4F3F0] shrink-0 text-left transition-all hover:ring-2 hover:ring-primary cursor-pointer ${className}`}
     >
       <LayeredShirtView
         mockupUrl={primaryMockup}

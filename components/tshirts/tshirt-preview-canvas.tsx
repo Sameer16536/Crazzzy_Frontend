@@ -24,7 +24,8 @@ interface TshirtPreviewCanvasProps {
 }
 
 const ASPECT_RATIO = 3 / 4 // logical basis for 720x960 flat-lay studio mockups
-const STAGE_VISIBLE_RATIO = 0.92 // trims top/bottom empty mockup margin so tee fills canvas nicely
+const STAGE_VISIBLE_RATIO = 0.88 // trims excess top/bottom whitespace cleanly
+const STAGE_CROP_ZOOM = 1.05 // evenly trims side whitespace while preserving full sleeve bounds
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -182,14 +183,23 @@ export function TshirtPreviewCanvas({
     stage.destroyChildren()
     const { width: W, height: H } = stageSize
     const logicalH = Math.round(W / ASPECT_RATIO)
-    const yOffset = -Math.round((logicalH - H) / 2)
 
-    // Layer 1: Background fill + centered Flat-Lay Studio Garment Photo (zero blank flash on color change)
+    // Layer 1: Background fill + evenly cropped Flat-Lay Studio Garment Photo (zero blank flash on color change)
     const bgLayer = new Konva.Layer({ listening: false })
     bgLayer.add(new Konva.Rect({ x: 0, y: 0, width: W, height: H, fill: '#f3f2ef' }))
     stage.add(bgLayer)
 
-    const baseLayer = new Konva.Layer({ listening: false, y: yOffset })
+    const sharedTransform = {
+      listening: false,
+      x: W / 2,
+      y: H / 2,
+      offsetX: W / 2,
+      offsetY: logicalH / 2,
+      scaleX: STAGE_CROP_ZOOM,
+      scaleY: STAGE_CROP_ZOOM,
+    }
+
+    const baseLayer = new Konva.Layer(sharedTransform)
 
     const exactShirt = imageCacheRef.current.get(resolvedShirtSrc)
     if (exactShirt) {
@@ -229,7 +239,7 @@ export function TshirtPreviewCanvas({
     stage.add(baseLayer)
 
     // Layer 2: Fixed, proportional artwork layers synced to logical 3:4 mockup bounds
-    const artLayer = new Konva.Layer({ listening: false, y: yOffset })
+    const artLayer = new Konva.Layer(sharedTransform)
     const priority: Record<CanvasLayer['layerType'], number> = {
       DESIGN: 1,
       CUSTOM_UPLOAD: 2,
@@ -393,7 +403,7 @@ export function TshirtPreviewCanvas({
       <div className="relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
         <div
           ref={containerRef}
-          className="w-full max-w-[380px] sm:max-w-[400px] md:max-w-[440px] aspect-[1/0.92] select-none mx-auto"
+          className="w-full max-w-[380px] sm:max-w-[400px] md:max-w-[440px] aspect-[1/0.88] select-none mx-auto"
         />
         <span className="hidden sm:inline-block absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
           {activeSide} View

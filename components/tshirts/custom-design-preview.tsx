@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Eye, Palette } from 'lucide-react'
+import { Eye, Palette, X } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -202,75 +202,108 @@ export function CustomTshirtPreviewModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader>
-          <DialogTitle className="uppercase tracking-tight font-black text-base sm:text-lg">
-            {title}
-          </DialogTitle>
-          {subtitle && (
-            <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
-              {subtitle}
-            </p>
-          )}
+      <DialogContent
+        showCloseButton={false}
+        className="w-[calc(100%-1.5rem)] sm:max-w-3xl max-h-[85dvh] flex flex-col gap-0 p-0 overflow-hidden"
+      >
+        {/* Pinned Header: always visible at top on mobile Safari with clean Close button */}
+        <DialogHeader className="shrink-0 flex-row items-start justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-border/60 bg-background text-left">
+          <div className="min-w-0 space-y-0.5">
+            <DialogTitle className="uppercase tracking-tight font-black text-sm sm:text-lg leading-tight truncate">
+              {title}
+            </DialogTitle>
+            {subtitle && (
+              <p className="text-[11px] font-bold uppercase tracking-widest text-primary truncate">
+                {subtitle}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            aria-label="Close preview"
+            className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded border border-border bg-card text-foreground hover:border-primary hover:text-primary transition-colors cursor-pointer"
+          >
+            <X size={16} />
+          </button>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <LayeredShirtView mockupUrl={front} layers={layers} side="FRONT" label="Front View" />
-          <LayeredShirtView mockupUrl={back} layers={layers} side="BACK" label="Back View" />
-        </div>
-
-        {layers.length > 0 && (
-          <div className="space-y-2 pt-2 border-t border-border/60">
-            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-              Applied Prints ({layers.length})
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {layers.map((layer, idx) => {
-                const thumb = layer.thumbnailUrl || layer.previewUrl
-                return (
-                  <div
-                    key={idx}
-                    className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-muted/60 border border-border text-xs"
-                  >
-                    {thumb && (
-                      <img
-                        src={resolveImageUrl(thumb) || thumb}
-                        alt={layer.label}
-                        className="w-6 h-6 object-contain rounded bg-background border border-border/60"
-                      />
-                    )}
-                    <div className="leading-tight">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-primary mr-1.5">
-                        {layer.side}
-                      </span>
-                      <span className="text-[11px] font-semibold text-foreground">
-                        {layer.label}
-                      </span>
-                      {layer.physicalInches && (
-                        <span className="text-[10px] text-muted-foreground ml-1">
-                          ({layer.physicalInches})
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+        {/* Scrollable Preview Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 py-4 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="max-w-[300px] sm:max-w-none w-full mx-auto">
+              <LayeredShirtView mockupUrl={front} layers={layers} side="FRONT" label="Front View" />
+            </div>
+            <div className="max-w-[300px] sm:max-w-none w-full mx-auto">
+              <LayeredShirtView mockupUrl={back} layers={layers} side="BACK" label="Back View" />
             </div>
           </div>
-        )}
 
-        {configurationId && (
-          <div className="flex justify-end gap-3 pt-2">
+          {layers.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-border/60">
+              <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                Applied Prints ({layers.length})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {layers.map((layer, idx) => {
+                  const thumb = layer.thumbnailUrl || layer.previewUrl
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-muted/60 border border-border text-xs"
+                    >
+                      {thumb && (
+                        <img
+                          src={resolveImageUrl(thumb) || thumb}
+                          alt={layer.label}
+                          className="w-6 h-6 object-contain rounded bg-background border border-border/60"
+                        />
+                      )}
+                      <div className="leading-tight">
+                        <span className="text-[9px] font-black uppercase tracking-wider text-primary mr-1.5">
+                          {layer.side}
+                        </span>
+                        <span className="text-[11px] font-semibold text-foreground">
+                          {layer.label}
+                        </span>
+                        {layer.physicalInches && (
+                          <span className="text-[10px] text-muted-foreground ml-1">
+                            ({layer.physicalInches})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Pinned Footer for effortless mobile closing & Open in Studio */}
+        <div
+          className={`${
+            configurationId ? 'flex' : 'flex sm:hidden'
+          } shrink-0 items-center justify-end gap-2 px-4 sm:px-6 py-3 border-t border-border/60 bg-background`}
+        >
+          {configurationId && (
             <Link
               href={`/tshirts?config=${configurationId}`}
               onClick={() => onOpenChange(false)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground text-[11px] font-black uppercase tracking-widest hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground text-[11px] font-black uppercase tracking-widest hover:opacity-90 transition-opacity"
             >
               <Palette size={14} />
               Open in Studio
             </Link>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="sm:hidden inline-flex items-center justify-center px-4 py-2 border border-border bg-card text-foreground text-[11px] font-bold uppercase tracking-wider"
+          >
+            Close
+          </button>
+        </div>
       </DialogContent>
     </Dialog>
   )

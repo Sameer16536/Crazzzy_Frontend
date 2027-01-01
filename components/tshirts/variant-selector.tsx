@@ -146,7 +146,7 @@ export function VariantSelector({
                 Size Chart
               </button>
             </DialogTrigger>
-            <DialogContent className="max-w-xl font-[var(--font-body)]">
+            <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-xl max-h-[85dvh] overflow-y-auto font-[var(--font-body)]">
               <DialogHeader>
                 <DialogTitle className="uppercase tracking-wider text-base font-black font-sans">
                   Garment Size Guide

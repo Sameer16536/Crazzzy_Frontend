@@ -73,8 +73,8 @@ export function StickyPurchaseBar({
 
         <div className="flex items-center gap-2">
           {!hasLayers && !outOfStock && (
-            <span className="hidden md:inline text-xs text-muted-foreground">
-              Pick a design to get started
+            <span className="hidden sm:inline text-xs text-muted-foreground">
+              Add a Front or Back design
             </span>
           )}
           {outOfStock && (

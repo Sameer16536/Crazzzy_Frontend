@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Konva from 'konva'
-import { RotateCcw, Upload, X, Plus, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
+import { RotateCcw, Upload, X, Sparkles, ArrowUp, Loader2 } from 'lucide-react'
 import type { CanvasLayer, PrintZone } from './types'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
+import { CustomTshirtThumbnail } from './custom-design-preview'
 
 interface TshirtPreviewCanvasProps {
   mockupUrl: string | null
+  preloadUrls?: string[]
   colorSlug?: string
   activeSide: 'FRONT' | 'BACK'
   onSwitchSide: (side: 'FRONT' | 'BACK') => void
@@ -19,11 +21,9 @@ interface TshirtPreviewCanvasProps {
   onOpenCustomUpload?: () => void
   onJumpToAddons?: () => void
   customUploadEnabled: boolean
-  compactMobile?: boolean
-  onToggleCompactMobile?: () => void
 }
 
-const ASPECT_RATIO = 3 / 4 // matches 900x1200 flat-lay studio mockups
+const ASPECT_RATIO = 3 / 4 // matches 720x960 flat-lay studio mockups
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -39,6 +39,7 @@ function loadHtmlImage(src: string): Promise<HTMLImageElement> {
 
 export function TshirtPreviewCanvas({
   mockupUrl,
+  preloadUrls = [],
   colorSlug = 'black',
   activeSide,
   onSwitchSide,
@@ -50,14 +51,14 @@ export function TshirtPreviewCanvas({
   onOpenCustomUpload,
   onJumpToAddons,
   customUploadEnabled,
-  compactMobile = false,
-  onToggleCompactMobile,
 }: TshirtPreviewCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
+  const lastShirtImgRef = useRef<HTMLImageElement | null>(null)
   const [stageSize, setStageSize] = useState({ width: 420, height: 560 })
   const [loadedTick, setLoadedTick] = useState(0)
+  const [isLoadingShirt, setIsLoadingShirt] = useState(false)
   const [showGuide, setShowGuide] = useState(true)
 
   const resolvedShirtSrc =
@@ -72,7 +73,7 @@ export function TshirtPreviewCanvas({
   const backMainLayer = layers.find((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
   const activeMainUid = (activeSide === 'BACK' ? backMainLayer : frontMainLayer)?.uid || null
 
-  // Show print-area guide when empty or for 5 seconds after applying artwork, then hide clearly
+  // Show dashed print-area guide briefly on side switch / apply, then auto-hide after 5s
   useEffect(() => {
     setShowGuide(true)
     if (!activeMainUid) return
@@ -88,7 +89,7 @@ export function TshirtPreviewCanvas({
     const el = containerRef.current
     if (!el) return
     const update = () => {
-      const w = Math.max(200, Math.min(480, el.clientWidth))
+      const w = Math.max(200, Math.min(460, el.clientWidth))
       const h = Math.round(w / ASPECT_RATIO)
       setStageSize({ width: w, height: h })
     }
@@ -96,13 +97,36 @@ export function TshirtPreviewCanvas({
     const obs = new ResizeObserver(update)
     obs.observe(el)
     return () => obs.disconnect()
-  }, [compactMobile])
+  }, [])
+
+  // Preload active product color mockups cleanly in background so switching swatches is instant
+  useEffect(() => {
+    if (!preloadUrls.length) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      preloadUrls.forEach((raw) => {
+        const url = raw.startsWith('/mockups/') ? raw : resolveImageUrl(raw)
+        if (!url || imageCacheRef.current.has(url)) return
+        loadHtmlImage(url)
+          .then((img) => {
+            if (!cancelled) imageCacheRef.current.set(url, img)
+          })
+          .catch(() => {})
+      })
+    }, 150)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [preloadUrls])
 
   useEffect(() => {
     const urls = new Set<string>([resolvedShirtSrc])
     for (const l of sideLayers) {
       if (l.previewUrl) urls.add(resolveImageUrl(l.previewUrl))
     }
+
+    setIsLoadingShirt(!imageCacheRef.current.has(resolvedShirtSrc))
 
     let cancelled = false
     urls.forEach((url) => {
@@ -111,6 +135,10 @@ export function TshirtPreviewCanvas({
         .then((img) => {
           if (!cancelled) {
             imageCacheRef.current.set(url, img)
+            if (url === resolvedShirtSrc) {
+              lastShirtImgRef.current = img
+              setIsLoadingShirt(false)
+            }
             setLoadedTick((t) => t + 1)
           }
         })
@@ -119,6 +147,10 @@ export function TshirtPreviewCanvas({
           fallbackImg.onload = () => {
             if (!cancelled) {
               imageCacheRef.current.set(url, fallbackImg)
+              if (url === resolvedShirtSrc) {
+                lastShirtImgRef.current = fallbackImg
+                setIsLoadingShirt(false)
+              }
               setLoadedTick((t) => t + 1)
             }
           }
@@ -149,11 +181,15 @@ export function TshirtPreviewCanvas({
     stage.destroyChildren()
     const { width: W, height: H } = stageSize
 
-    // Layer 1: Flat-Lay Studio Garment Photo
+    // Layer 1: Flat-Lay Studio Garment Photo (keeps last image visible while new color loads — zero blank flash!)
     const baseLayer = new Konva.Layer({ listening: false })
     baseLayer.add(new Konva.Rect({ x: 0, y: 0, width: W, height: H, fill: '#f3f2ef' }))
 
-    const shirtImg = imageCacheRef.current.get(resolvedShirtSrc)
+    const exactShirt = imageCacheRef.current.get(resolvedShirtSrc)
+    if (exactShirt) {
+      lastShirtImgRef.current = exactShirt
+    }
+    const shirtImg = exactShirt || lastShirtImgRef.current
     if (shirtImg) {
       const scale = Math.min(W / shirtImg.width, H / shirtImg.height)
       const drawW = shirtImg.width * scale
@@ -165,11 +201,11 @@ export function TshirtPreviewCanvas({
           y: (H - drawH) / 2,
           width: drawW,
           height: drawH,
+          opacity: exactShirt ? 1 : 0.72,
         })
       )
     }
 
-    // Subtle dashed print-area guide (auto-hides 5s after design application)
     if (mainZone && showGuide) {
       baseLayer.add(
         new Konva.Rect({
@@ -186,7 +222,7 @@ export function TshirtPreviewCanvas({
     }
     stage.add(baseLayer)
 
-    // Layer 2: Fixed, proportional artwork layers inside designated zones
+    // Layer 2: Fixed, proportional artwork layers
     const artLayer = new Konva.Layer({ listening: false })
     const priority: Record<CanvasLayer['layerType'], number> = {
       DESIGN: 1,
@@ -277,7 +313,7 @@ export function TshirtPreviewCanvas({
 
   return (
     <div className="space-y-2.5 font-[var(--font-body)]">
-      {/* Row 1: Side Switch + Expand/Compact (mobile) + Reset */}
+      {/* Row 1: Side Switch + Reset */}
       <div className="flex items-center justify-between gap-2">
         <div className="inline-flex border border-border bg-card p-0.5 shrink-0">
           {(['FRONT', 'BACK'] as const).map((side) => {
@@ -318,27 +354,17 @@ export function TshirtPreviewCanvas({
               <span>Reset</span>
             </button>
           )}
-          {onToggleCompactMobile && (
-            <button
-              type="button"
-              onClick={onToggleCompactMobile}
-              className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 border border-border bg-card text-xs font-semibold text-muted-foreground whitespace-nowrap"
-            >
-              {compactMobile ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
-              <span>{compactMobile ? 'Expand' : 'Compact'}</span>
-            </button>
-          )}
         </div>
       </div>
 
-      {/* Row 2: Unified Single-Line Action Strip (Logos & Sleeves + Custom Upload) */}
+      {/* Desktop/Tablet Action Strip (kept inside scrollable panel on mobile so top stays clean) */}
       {(onJumpToAddons || (customUploadEnabled && onOpenCustomUpload)) && (
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+        <div className="hidden md:grid grid-cols-2 gap-2">
           {onJumpToAddons && (
             <button
               type="button"
               onClick={onJumpToAddons}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 border border-primary/50 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 border border-primary/50 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <Sparkles size={13} className="shrink-0" />
               <span>Logos &amp; Sleeves</span>
@@ -348,7 +374,7 @@ export function TshirtPreviewCanvas({
             <button
               type="button"
               onClick={onOpenCustomUpload}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 border border-border hover:border-primary text-foreground hover:text-primary text-xs font-semibold transition-colors bg-card whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 border border-border hover:border-primary text-foreground hover:text-primary text-xs font-semibold transition-colors bg-card whitespace-nowrap"
             >
               <Upload size={13} className="shrink-0" />
               <span>Upload Art</span>
@@ -361,16 +387,20 @@ export function TshirtPreviewCanvas({
       <div className="relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
         <div
           ref={containerRef}
-          className={`w-full aspect-[3/4] select-none transition-all ${
-            compactMobile ? 'max-w-[155px] sm:max-w-[200px] lg:max-w-[440px]' : 'max-w-[340px] lg:max-w-[440px]'
-          }`}
+          className="w-full max-w-[270px] sm:max-w-[330px] md:max-w-[440px] aspect-[3/4] select-none"
         />
         <span className="hidden sm:inline-block absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
           {activeSide} View
         </span>
+        {isLoadingShirt && (
+          <span className="absolute top-2.5 right-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-semibold inline-flex items-center gap-1.5">
+            <Loader2 size={11} className="animate-spin" />
+            Loading color...
+          </span>
+        )}
       </div>
 
-      {/* Unified Side Status Pills (Always 2 columns side-by-side) */}
+      {/* Unified Side Status Pills */}
       <div className="grid grid-cols-2 gap-2">
         <div
           className={`flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 border text-xs transition-all min-w-0 ${
@@ -437,14 +467,12 @@ export function TshirtPreviewCanvas({
         </div>
       </div>
 
-      {/* Prominent +₹100 Two-Side Print Prompt (hidden when compact on mobile to save vertical space) */}
+      {/* Prominent +₹100 Two-Side Print Prompt */}
       {frontMainLayer && !backMainLayer && activeSide === 'FRONT' && (
         <button
           type="button"
           onClick={() => onSwitchSide('BACK')}
-          className={`${
-            compactMobile ? 'hidden lg:flex' : 'flex'
-          } w-full items-center justify-between gap-3 px-3.5 py-2.5 bg-primary/10 border border-primary/40 hover:bg-primary/15 transition-colors text-left text-xs`}
+          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 bg-primary/10 border border-primary/40 hover:bg-primary/15 transition-colors text-left text-xs"
         >
           <span className="flex-1 min-w-0 font-semibold text-foreground leading-snug">
             <Sparkles size={13} className="inline text-primary mr-1.5 -mt-0.5" />
@@ -457,9 +485,9 @@ export function TshirtPreviewCanvas({
         </button>
       )}
 
-      {/* Optional Add-ons Summary Chips (wrapped cleanly, hidden on compact mobile header and shown in add-on panel) */}
+      {/* Optional Add-ons Summary Chips */}
       {layers.some((l) => l.layerType === 'ADDON') && (
-        <div className={`${compactMobile ? 'hidden lg:flex' : 'flex'} flex-wrap gap-1.5`}>
+        <div className="flex flex-wrap gap-1.5">
           {layers
             .filter((l) => l.layerType === 'ADDON')
             .filter((l, idx, arr) => {
@@ -500,6 +528,97 @@ export function TshirtPreviewCanvas({
             })}
         </div>
       )}
+    </div>
+  )
+}
+
+interface TshirtMobileMiniBarProps {
+  frontMockupUrl: string
+  backMockupUrl: string
+  activeSide: 'FRONT' | 'BACK'
+  onSwitchSide: (side: 'FRONT' | 'BACK') => void
+  layers: CanvasLayer[]
+  onExpandToTop: () => void
+}
+
+export function TshirtMobileMiniBar({
+  frontMockupUrl,
+  backMockupUrl,
+  activeSide,
+  onSwitchSide,
+  layers,
+  onExpandToTop,
+}: TshirtMobileMiniBarProps) {
+  const frontMain = layers.find((l) => l.side === 'FRONT' && l.layerType !== 'ADDON')
+  const backMain = layers.find((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
+  const previewLayers = layers.map((l) => ({
+    label: l.title,
+    side: l.side,
+    placementKey: l.placementKey,
+    previewUrl: l.previewUrl,
+    normX: l.normX,
+    normY: l.normY,
+    normWidth: l.normWidth,
+    normHeight: l.normHeight,
+    rotationDeg: l.rotationDeg,
+  }))
+
+  return (
+    <div className="md:hidden sticky top-16 z-30 -mx-4 px-4 py-2 bg-background/95 backdrop-blur-md border-b border-border/80 shadow-md flex items-center gap-3 font-[var(--font-body)]">
+      <CustomTshirtThumbnail
+        frontImage={activeSide === 'BACK' ? backMockupUrl : frontMockupUrl}
+        backImage={backMockupUrl}
+        layers={previewLayers.filter((l) => l.side === activeSide)}
+        alt="Live tee mini preview"
+        onClick={onExpandToTop}
+        className="w-12"
+      />
+
+      <div className="flex-1 min-w-0 space-y-1">
+        <div className="inline-flex border border-border bg-card p-0.5">
+          {(['FRONT', 'BACK'] as const).map((side) => {
+            const active = activeSide === side
+            const has = side === 'FRONT' ? Boolean(frontMain) : Boolean(backMain)
+            return (
+              <button
+                key={side}
+                type="button"
+                onClick={() => onSwitchSide(side)}
+                className={`px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${
+                  active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+                }`}
+              >
+                {side}
+                {has && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      active ? 'bg-primary-foreground' : 'bg-primary'
+                    }`}
+                  />
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <p className="text-[11px] text-muted-foreground truncate">
+          {activeSide === 'FRONT'
+            ? frontMain
+              ? `Front: ${frontMain.title}`
+              : 'Pick a Front design below'
+            : backMain
+            ? `Back: ${backMain.title}`
+            : 'Pick a Back design (+₹100)'}
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={onExpandToTop}
+        className="px-2.5 py-1.5 border border-border bg-card text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+      >
+        <ArrowUp size={12} />
+        Preview
+      </button>
     </div>
   )
 }

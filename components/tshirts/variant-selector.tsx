@@ -116,7 +116,7 @@ export function VariantSelector({
                 className={`relative w-9 h-9 rounded-full border transition-all flex items-center justify-center ${
                   isSelected
                     ? 'border-primary ring-2 ring-primary ring-offset-2 ring-offset-background scale-105'
-                    : 'border-border hover:scale-105'
+                    : 'border-black/25 dark:border-white/30 hover:scale-105'
                 } ${!hasStock ? 'opacity-30 cursor-not-allowed' : 'cursor-pointer'}`}
                 style={{ backgroundColor: color.hexCode }}
                 aria-label={color.name}
@@ -290,7 +290,7 @@ export function VariantSelector({
       </div>
 
       {/* Active Tier Pricing Highlight */}
-      <div className="pt-4 border-t border-border/60 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+      <div className="pt-4 border-t border-border/60 grid grid-cols-3 gap-2 text-xs">
         <div
           className={`px-3 py-2 border flex sm:flex-col justify-between gap-1 ${
             !hasTwoSides

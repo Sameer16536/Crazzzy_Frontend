@@ -242,7 +242,7 @@ export function DesignBrowser({
 
       {/* Design Cards Grid (Skeleton while fetching — never flashes empty state mid-load!) */}
       {loadingDesigns ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {Array.from({ length: 8 }).map((_, idx) => (
             <div key={idx} className="border border-border/60 bg-card overflow-hidden animate-pulse">
               <div className="aspect-square bg-muted/50" />
@@ -277,7 +277,7 @@ export function DesignBrowser({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {designs.map((design) => (
             <DesignCard
               key={design.id}

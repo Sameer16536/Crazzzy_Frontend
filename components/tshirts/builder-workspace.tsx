@@ -1,14 +1,14 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Loader2, CheckCircle2, PlusCircle, ShoppingBag, RotateCcw } from 'lucide-react'
+import { Loader2, CheckCircle2, PlusCircle, ShoppingBag, RotateCcw, Sparkles, Upload } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { useAppDispatch } from '@/lib/store/hooks'
 import { addToCart, updateCartItemConfig } from '@/lib/store/slices/cart-slice'
 import { toast } from 'sonner'
-import { TshirtPreviewCanvas } from './tshirt-preview-canvas'
+import { TshirtPreviewCanvas, TshirtMobileMiniBar } from './tshirt-preview-canvas'
 import { VariantSelector } from './variant-selector'
 import { DesignBrowser } from './design-browser'
 import { AddonRecommendations, type AddonSlotKey } from './addon-recommendations'
@@ -61,9 +61,10 @@ export function BuilderWorkspace() {
 
   // Preview & Layers
   const [activeSide, setActiveSide] = useState<'FRONT' | 'BACK'>('FRONT')
-  const [compactMobile, setCompactMobile] = useState(true)
   const [layers, setLayers] = useState<CanvasLayer[]>([])
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
+  const previewStageSentinelRef = useRef<HTMLDivElement>(null)
+  const [showMobileMiniBar, setShowMobileMiniBar] = useState(false)
 
   // Catalog Browser state
   const [categoryTree, setCategoryTree] = useState<DesignCategoryNode[]>([])
@@ -618,9 +619,10 @@ export function BuilderWorkspace() {
 
   const handleAddToCart = async (mode: 'update' | 'new' = 'new') => {
     if (!activeProduct || !selectedColorId || !selectedSizeId) return
-    if (layers.length === 0) {
+    const hasMain = layers.some((l) => l.layerType === 'DESIGN' || l.layerType === 'CUSTOM_UPLOAD')
+    if (!hasMain) {
       document.getElementById('artwork-library')?.scrollIntoView({ behavior: 'smooth' })
-      toast.info('Pick a front or back design below to continue.')
+      toast.info('Pick a Front or Back design (or upload custom art) before adding to cart.')
       return
     }
 
@@ -734,6 +736,23 @@ export function BuilderWorkspace() {
     layers.some((l) => l.side === 'FRONT' && l.layerType !== 'ADDON') &&
     layers.some((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
 
+  const hasMainDesign = layers.some(
+    (l) => l.layerType === 'DESIGN' || l.layerType === 'CUSTOM_UPLOAD'
+  )
+
+  useEffect(() => {
+    const el = previewStageSentinelRef.current
+    if (!el) return
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        setShowMobileMiniBar(!entry.isIntersecting)
+      },
+      { rootMargin: '-72px 0px 0px 0px', threshold: 0 }
+    )
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [loading])
+
   const handleJumpToAddons = useCallback(() => {
     setAddonsOpen(true)
     setTimeout(() => {
@@ -774,12 +793,28 @@ export function BuilderWorkspace() {
   )
   const outOfStock = !activeVariant || activeVariant.stock < quantity
   const displayTags = scopedTags.length > 0 ? scopedTags : globalTags
+  const preloadMockupUrls = useMemo(
+    () =>
+      activeProduct.mockups
+        .filter((m) => m.side === activeSide && !m.imageUrl.includes('images.unsplash.com'))
+        .map((m) => m.imageUrl),
+    [activeProduct.mockups, activeSide]
+  )
+  const activeColorSlug = activeColor?.slug || 'black'
+  const currentFrontMockup =
+    activeProduct.mockups.find(
+      (m) => m.colorId === selectedColorId && m.side === 'FRONT' && !m.imageUrl.includes('images.unsplash.com')
+    )?.imageUrl || `/mockups/tshirts/oversized-${activeColorSlug}-front.png`
+  const currentBackMockup =
+    activeProduct.mockups.find(
+      (m) => m.colorId === selectedColorId && m.side === 'BACK' && !m.imageUrl.includes('images.unsplash.com')
+    )?.imageUrl || `/mockups/tshirts/oversized-${activeColorSlug}-back.png`
 
   return (
-    <div className="min-h-screen flex flex-col font-[var(--font-body)]">
-      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6 flex-1">
-        {/* Compact Studio Header + Fit Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border/60 pb-4">
+    <div className="min-h-screen flex flex-col font-[var(--font-body)] overflow-x-clip">
+      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-5 flex-1">
+        {/* Compact Studio Header + Single-Row Fit Tabs */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border/60 pb-4">
           <div className="space-y-1">
             <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-primary block">
               Crazzzy Custom Studio
@@ -790,13 +825,13 @@ export function BuilderWorkspace() {
           </div>
 
           {products.length > 1 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-3 sm:flex gap-1.5 sm:gap-2 w-full sm:w-auto">
               {products.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => handleSelectProductFit(p)}
-                  className={`px-3.5 py-2 border text-xs font-bold uppercase tracking-wider transition-all ${
+                  className={`px-2 sm:px-3.5 py-2 border text-[10px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap truncate text-center ${
                     p.id === activeProduct.id
                       ? 'bg-primary text-primary-foreground border-primary'
                       : 'bg-card text-muted-foreground border-border hover:text-foreground'
@@ -808,6 +843,18 @@ export function BuilderWorkspace() {
             </div>
           )}
         </div>
+
+        {/* Sticky Horizontal Mini-Bar on Mobile ONLY after scrolling past main preview */}
+        {showMobileMiniBar && (
+          <TshirtMobileMiniBar
+            frontMockupUrl={currentFrontMockup}
+            backMockupUrl={currentBackMockup}
+            activeSide={activeSide}
+            onSwitchSide={setActiveSide}
+            layers={layers}
+            onExpandToTop={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          />
+        )}
 
         {/* Multi-Tee / Editing Cart Status Banner */}
         {(loadedFromConfigId || lastAddedCount > 0) && (
@@ -847,36 +894,61 @@ export function BuilderWorkspace() {
           </div>
         )}
 
-        {/* 2-Column Split Studio: Left Sticky Preview (Desktop) / Compact Sticky Top (Mobile) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-          {/* LEFT: Sticky Live Garment Preview */}
-          <div className="lg:col-span-5 sticky top-16 lg:top-20 z-20 bg-background/95 backdrop-blur-sm lg:bg-transparent py-2 lg:py-0 border-b lg:border-b-0 border-border/40">
-            <TshirtPreviewCanvas
-              mockupUrl={activeMockupUrl}
-              colorSlug={activeColor?.slug || 'black'}
-              activeSide={activeSide}
-              onSwitchSide={setActiveSide}
-              layers={layers}
-              activePrintZones={activePrintZones}
-              onRemoveLayer={(uid) => setLayers((prev) => prev.filter((l) => l.uid !== uid))}
-              onClearSide={(side) =>
-                setLayers((prev) => prev.filter((l) => !(l.side === side && l.layerType !== 'ADDON')))
-              }
-              onResetAll={() => {
-                setLayers([])
-                setDisclaimerAccepted(false)
-                setActiveSide('FRONT')
-              }}
-              onOpenCustomUpload={() => setCustomUploadOpen(true)}
-              onJumpToAddons={activeProduct.config.addonsEnabled && addons.length > 0 ? handleJumpToAddons : undefined}
-              customUploadEnabled={Boolean(activeProduct.config.customUploadEnabled)}
-              compactMobile={compactMobile}
-              onToggleCompactMobile={() => setCompactMobile((c) => !c)}
-            />
+        {/* 2-Column Split Studio from 768px+ (Tablet/Desktop) */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-7 items-start">
+          {/* LEFT: Static on Mobile (collapses to 76px mini-bar on scroll), Sticky Left Column on Tablet/Desktop */}
+          <div className="md:col-span-5 min-w-0 md:sticky md:top-20 z-20">
+            <div ref={previewStageSentinelRef}>
+              <TshirtPreviewCanvas
+                mockupUrl={activeMockupUrl}
+                preloadUrls={preloadMockupUrls}
+                colorSlug={activeColor?.slug || 'black'}
+                activeSide={activeSide}
+                onSwitchSide={setActiveSide}
+                layers={layers}
+                activePrintZones={activePrintZones}
+                onRemoveLayer={(uid) => setLayers((prev) => prev.filter((l) => l.uid !== uid))}
+                onClearSide={(side) =>
+                  setLayers((prev) => prev.filter((l) => !(l.side === side && l.layerType !== 'ADDON')))
+                }
+                onResetAll={() => {
+                  setLayers([])
+                  setDisclaimerAccepted(false)
+                  setActiveSide('FRONT')
+                }}
+                onOpenCustomUpload={() => setCustomUploadOpen(true)}
+                onJumpToAddons={activeProduct.config.addonsEnabled && addons.length > 0 ? handleJumpToAddons : undefined}
+                customUploadEnabled={Boolean(activeProduct.config.customUploadEnabled)}
+              />
+            </div>
+
+            {/* Mobile-only Scrollable Action Buttons cleanly placed under preview */}
+            <div className="md:hidden grid grid-cols-2 gap-2 mt-2.5">
+              {activeProduct.config.addonsEnabled && addons.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleJumpToAddons}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-primary/50 bg-primary/10 text-primary text-xs font-semibold whitespace-nowrap"
+                >
+                  <Sparkles size={13} className="shrink-0" />
+                  <span>Logos &amp; Sleeves</span>
+                </button>
+              )}
+              {activeProduct.config.customUploadEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setCustomUploadOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-border bg-card text-foreground text-xs font-semibold whitespace-nowrap"
+                >
+                  <Upload size={13} className="shrink-0" />
+                  <span>Upload Art</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* RIGHT: Scrollable Configurator, Artwork Library & Optional Add-Ons */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="md:col-span-7 min-w-0 space-y-6">
             <VariantSelector
               colors={colors}
               sizes={sizes}
@@ -999,7 +1071,7 @@ export function BuilderWorkspace() {
         quoting={quoting}
         adding={addingToCart}
         outOfStock={outOfStock}
-        hasLayers={layers.length > 0}
+        hasLayers={hasMainDesign}
         isEditingExisting={Boolean(loadedFromConfigId)}
         onAddToCart={handleAddToCart}
       />

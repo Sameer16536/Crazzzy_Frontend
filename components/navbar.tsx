@@ -193,19 +193,19 @@ export function Navbar() {
             href="/"
             className="flex items-center hover:opacity-80 transition-opacity flex-shrink-0"
           >
-            <div className="relative w-36 sm:w-56 h-12 sm:h-16 flex items-center justify-center overflow-hidden pl-1 sm:pl-0">
+            <div className="relative w-32 sm:w-44 lg:w-52 h-12 sm:h-16 flex items-center justify-center overflow-hidden pl-1 sm:pl-0">
               <Image
                 src="/logo-light.png"
                 alt="Crazzzy Collectibles"
                 fill
-                className="object-contain mix-blend-multiply dark:invert dark:mix-blend-screen scale-[2] sm:scale-[2.5]"
+                className="object-contain mix-blend-multiply dark:invert dark:mix-blend-screen scale-[2] sm:scale-[2.35]"
                 priority
               />
             </div>
           </Link>
 
           {/* ── Desktop Navigation ── */}
-          <div className="hidden md:flex items-center gap-1 flex-1">
+          <div className="hidden lg:flex items-center gap-1 flex-1">
             <Link href="/" className="px-3 py-2 text-sm font-medium text-foreground hover:text-primary transition-colors whitespace-nowrap">
               HOME
             </Link>
@@ -385,7 +385,7 @@ export function Navbar() {
             </div>
 
             {/* Mobile menu trigger */}
-            <div className="md:hidden">
+            <div className="lg:hidden">
               <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
                 <SheetTrigger asChild>
                   <Button variant="outline" size="icon" aria-label="Open menu" className="w-9 h-9">

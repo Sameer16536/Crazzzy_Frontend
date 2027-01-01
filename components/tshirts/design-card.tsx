@@ -11,8 +11,25 @@ interface DesignCardProps {
   onSelect: (design: BuilderDesign) => void
 }
 
+function formatDesignTitle(raw: string): string {
+  let clean = raw.trim()
+  // Clean imported folder patterns like "Vibe Graphic (munchies-club)" -> "Munchies Club"
+  const parenMatch = clean.match(/^[A-Za-z0-9&\s]+Graphic\s*\(([^)]+)\)$/i)
+  if (parenMatch) {
+    clean = parenMatch[1].replace(/[-_]+/g, ' ').trim()
+    return clean.replace(/\b\w/g, (ch) => ch.toUpperCase())
+  }
+  // Shorten auto-numbered timestamps like "Movies Graphic 56202611151416170052" -> "Movies #0052"
+  const numMatch = clean.match(/^([A-Za-z0-9&\s]+?)\s*Graphic\s*(\d{8,})$/i)
+  if (numMatch) {
+    return `${numMatch[1].trim()} #${numMatch[2].slice(-4)}`
+  }
+  return clean.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
 export function DesignCard({ design, isSelected, onSelect }: DesignCardProps) {
   const thumb = resolveImageUrl(design.thumbnailUrl || design.previewUrl)
+  const displayTitle = formatDesignTitle(design.title)
   const hasExtraPrice = design.pricingMode === 'FIXED' && design.extraPrice > 0
   const badgeLabel = design.isTrending
     ? 'Trending'
@@ -35,8 +52,9 @@ export function DesignCard({ design, isSelected, onSelect }: DesignCardProps) {
       <div className="relative aspect-square w-full bg-[#151515] overflow-hidden">
         <Image
           src={thumb}
-          alt={design.title}
+          alt={displayTitle}
           fill
+          sizes="(max-width: 768px) 45vw, 220px"
           loading="lazy"
           className="object-contain p-3 transition-transform duration-300 group-hover:scale-105"
         />
@@ -55,14 +73,14 @@ export function DesignCard({ design, isSelected, onSelect }: DesignCardProps) {
       </div>
 
       <div className="p-2.5 sm:p-3 space-y-1 flex-1 flex flex-col justify-between">
-        <p className="text-xs font-semibold text-foreground truncate" title={design.title}>
-          {design.title}
+        <p className="text-xs font-semibold text-foreground truncate" title={displayTitle}>
+          {displayTitle}
         </p>
-        <div className="flex items-center justify-between pt-1 gap-2">
+        <div className="flex items-center justify-between pt-0.5 gap-2">
           {hasExtraPrice ? (
             <span className="text-xs font-mono font-bold text-primary">+₹{design.extraPrice}</span>
           ) : (
-            <span className="text-[11px] text-muted-foreground">Base print</span>
+            <span />
           )}
           <span
             className={`text-[10px] uppercase tracking-wider font-bold inline-flex items-center gap-1 ${

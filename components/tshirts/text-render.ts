@@ -85,8 +85,8 @@ export function buildCustomTextSvgDataUrl(spec: CustomTextSpec): {
     }
   }
 
-  const svgW = 600
-  const xPos = align === 'left' ? 24 : align === 'right' ? svgW - 24 : svgW / 2
+  const svgW = 480
+  const xPos = align === 'left' ? 12 : align === 'right' ? svgW - 12 : svgW / 2
 
   const lines = cleanText
     .split(/\r?\n/)
@@ -94,14 +94,14 @@ export function buildCustomTextSvgDataUrl(spec: CustomTextSpec): {
     .filter(Boolean)
     .slice(0, 3)
 
-  const longest = Math.max(4, ...lines.map((l) => l.length))
-  const fontSize = Math.min(92, Math.max(40, Math.floor(520 / (longest * 0.65))))
-  const lineHeight = Math.round(fontSize * 1.2)
-  const svgH = Math.max(120, lines.length * lineHeight + 36)
+  const longest = Math.max(2, ...lines.map((l) => l.length))
+  const fontSize = Math.min(138, Math.max(40, Math.floor(450 / (longest * 0.62))))
+  const lineHeight = Math.round(fontSize * 1.15)
+  const svgH = Math.max(100, lines.length * lineHeight + 20)
 
   const textEls = lines
     .map((line, i) => {
-      const y = 24 + fontSize * 0.85 + i * lineHeight
+      const y = 12 + fontSize * 0.85 + i * lineHeight
       return `<text x="${xPos}" y="${y}" text-anchor="${anchor}" font-family="${escapeXml(
         fontFamily
       )}" font-size="${fontSize}" font-weight="${weight}" fill="${escapeXml(color)}">${escapeXml(

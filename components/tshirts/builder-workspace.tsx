@@ -850,8 +850,8 @@ export function BuilderWorkspace() {
     setSelectedLayerUid(uid)
   }
 
-  const handleAddToCart = async (mode: 'update' | 'new' = 'new') => {
-    if (!activeProduct || !selectedColorId || !selectedSizeId) return
+  const handleAddToCart = async (mode: 'update' | 'new' = 'new'): Promise<boolean> => {
+    if (!activeProduct || !selectedColorId || !selectedSizeId) return false
     const hasMain = layers.some(
       (l) =>
         (l.layerType === 'DESIGN' ||
@@ -860,15 +860,17 @@ export function BuilderWorkspace() {
         l.placementKey !== 'left_chest'
     )
     if (!hasMain) {
-      document.getElementById('artwork-library')?.scrollIntoView({ behavior: 'smooth' })
+      if (!focusEditorOpen) {
+        document.getElementById('artwork-library')?.scrollIntoView({ behavior: 'smooth' })
+      }
       toast.info('Add a Front or Back design, upload, or custom text before adding to cart.')
-      return
+      return false
     }
 
     const hasCustom = layers.some((l) => l.layerType === 'CUSTOM_UPLOAD')
     if (hasCustom && !disclaimerAccepted) {
       toast.error('Please acknowledge the custom artwork disclaimer.')
-      return
+      return false
     }
 
     setAddingToCart(true)
@@ -962,8 +964,10 @@ export function BuilderWorkspace() {
           action: { label: 'View Cart', onClick: () => router.push('/cart') },
         })
       }
+      return true
     } catch (err: any) {
       toast.error(err.message || 'Could not save custom T-shirt to cart')
+      return false
     } finally {
       setAddingToCart(false)
     }
@@ -1404,16 +1408,41 @@ export function BuilderWorkspace() {
         onOpenCustomText={() => setCustomTextOpen(true)}
         addons={addons}
         onToggleAddon={handleToggleAddon}
+        categoryTree={categoryTree}
+        designs={designs}
+        loadingDesigns={loadingDesigns}
+        selectedCategorySlug={selectedCategorySlug}
+        onSelectCategory={(slug) => {
+          setSelectedCategorySlug(slug)
+          setSelectedTagSlug(null)
+          setDesignPage(1)
+        }}
+        searchQuery={searchQuery}
+        onSearchChange={(q) => {
+          setSearchQuery(q)
+          setDesignPage(1)
+        }}
+        appliedDesignIds={appliedDesignIdsOnSide}
+        onSelectDesign={handleSelectDesign}
         quote={quote}
+        addingToCart={addingToCart}
+        hasMainDesign={hasMainDesign}
+        outOfStock={outOfStock}
+        isEditingExisting={Boolean(loadedFromConfigId)}
+        disclaimerAccepted={disclaimerAccepted}
+        onChangeDisclaimer={setDisclaimerAccepted}
+        onSaveToCart={handleAddToCart}
+        onCreateAnother={() => {
+          setLayers([])
+          setActiveSide('FRONT')
+          setDisclaimerAccepted(false)
+          setLoadedFromConfigId(null)
+          setSelectedLayerUid(null)
+          if (initialConfigParam) router.replace('/tshirts')
+        }}
         activeMockupUrl={activeMockupUrl}
         preloadMockupUrls={preloadMockupUrls}
         activeColorSlug={activeColorSlug}
-        onBrowseDesigns={() => {
-          setFocusEditorOpen(false)
-          setTimeout(() => {
-            document.getElementById('artwork-library')?.scrollIntoView({ behavior: 'smooth' })
-          }, 80)
-        }}
       />
 
       {/* Custom Upload Modal */}

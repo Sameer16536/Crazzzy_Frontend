@@ -30,7 +30,7 @@ const FALLBACK_ZONES: Record<
 > = {
   front_centre: { normX: 0.34, normY: 0.345, normWidth: 0.32, normHeight: 0.365, rotationDeg: 0 },
   back_centre: { normX: 0.34, normY: 0.315, normWidth: 0.32, normHeight: 0.385, rotationDeg: 0 },
-  left_chest: { normX: 0.565, normY: 0.305, normWidth: 0.085, normHeight: 0.075, rotationDeg: 0 },
+  left_chest: { normX: 0.555, normY: 0.295, normWidth: 0.11, normHeight: 0.1, rotationDeg: 0 },
   left_sleeve: { normX: 0.77, normY: 0.345, normWidth: 0.095, normHeight: 0.085, rotationDeg: -32 },
   right_sleeve: { normX: 0.135, normY: 0.345, normWidth: 0.095, normHeight: 0.085, rotationDeg: 32 },
   back_neck: { normX: 0.44, normY: 0.21, normWidth: 0.12, normHeight: 0.05, rotationDeg: 0 },

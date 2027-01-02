@@ -107,6 +107,8 @@ export function TshirtPreviewCanvas({
   const [loadedTick, setLoadedTick] = useState(0)
   const [isLoadingShirt, setIsLoadingShirt] = useState(false)
   const [showGuide, setShowGuide] = useState(true)
+  const [showHandles, setShowHandles] = useState(false)
+  const [revealTick, setRevealTick] = useState(0)
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 })
   const panOffsetRef = useRef({ x: 0, y: 0 })
   const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
@@ -130,13 +132,22 @@ export function TshirtPreviewCanvas({
   )
   const activeMainUid = (activeSide === 'BACK' ? backMainLayer : frontMainLayer)?.uid || null
 
-  // Show dashed print-area guide briefly on side switch / apply, then auto-hide after 5s
+  // Show dashed guide + resize handles briefly on apply/edit/tap, then auto-hide after 3.5s so preview looks clean
   useEffect(() => {
     setShowGuide(true)
-    if (!activeMainUid) return
-    const timer = setTimeout(() => setShowGuide(false), 5000)
+    if (enablePanZoom && selectedLayerUid) {
+      setShowHandles(true)
+    }
+    if (!activeMainUid && !selectedLayerUid) {
+      setShowHandles(false)
+      return
+    }
+    const timer = setTimeout(() => {
+      if (activeMainUid) setShowGuide(false)
+      setShowHandles(false)
+    }, 3500)
     return () => clearTimeout(timer)
-  }, [activeMainUid, activeSide])
+  }, [activeMainUid, activeSide, selectedLayerUid, layers, enablePanZoom, revealTick])
 
   const mainZone = activePrintZones.find(
     (z) => z.placementKey === (activeSide === 'BACK' ? 'back_centre' : 'front_centre')
@@ -470,8 +481,11 @@ export function TshirtPreviewCanvas({
       })
 
       if (isResizable && zone) {
-        imgNode.on('click tap', (evt) => {
+        imgNode.on('click tap dragstart transformstart', (evt) => {
           evt.cancelBubble = true
+          setShowGuide(true)
+          setShowHandles(true)
+          setRevealTick((t) => t + 1)
           onSelectLayer(layer.uid)
         })
 
@@ -527,7 +541,7 @@ export function TshirtPreviewCanvas({
       artLayer.add(imgNode)
     }
 
-    if (selectedKonvaNode && selectedKonvaZone) {
+    if (enablePanZoom && selectedKonvaNode && selectedKonvaZone && showHandles) {
       const z = selectedKonvaZone
       const tr = new Konva.Transformer({
         nodes: [selectedKonvaNode],
@@ -561,6 +575,22 @@ export function TshirtPreviewCanvas({
 
     stage.add(artLayer)
     stage.draw()
+
+    // Tapping inside the print area brings back guides + resize handles cleanly
+    if (enablePanZoom) {
+      stage.on('click tap', (evt) => {
+        const tgt = evt.target
+        if (tgt !== stage && (tgt.draggable() || tgt.getParent()?.className === 'Transformer')) {
+          return
+        }
+        if (activeMainUid) {
+          onSelectLayer(activeMainUid)
+        }
+        setShowGuide(true)
+        setShowHandles(true)
+        setRevealTick((t) => t + 1)
+      })
+    }
 
     // Smooth 60fps Drag-to-Pan when zoomed in (> 100%) on empty shirt/background
     if (enablePanZoom && canvasZoom > 1) {
@@ -622,7 +652,9 @@ export function TshirtPreviewCanvas({
     loadedTick,
     mainZone,
     showGuide,
+    showHandles,
     selectedLayerUid,
+    activeMainUid,
     activePrintZones,
   ])
 

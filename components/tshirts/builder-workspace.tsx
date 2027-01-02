@@ -1443,6 +1443,7 @@ export function BuilderWorkspace() {
         activeMockupUrl={activeMockupUrl}
         preloadMockupUrls={preloadMockupUrls}
         activeColorSlug={activeColorSlug}
+        onOpenPreviewModal={() => setZoomPreviewOpen(true)}
       />
 
       {/* Custom Upload Modal */}

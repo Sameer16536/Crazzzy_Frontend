@@ -19,6 +19,7 @@ import {
   Loader2,
   Search,
   X,
+  Eye,
 } from 'lucide-react'
 import { TshirtPreviewCanvas, ActiveLayerInspector } from './tshirt-preview-canvas'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
@@ -89,6 +90,7 @@ interface TshirtFocusEditorModalProps {
   onChangeDisclaimer: (v: boolean) => void
   onSaveToCart: (mode?: 'update' | 'new') => Promise<boolean>
   onCreateAnother: () => void
+  onOpenPreviewModal?: () => void
   activeMockupUrl: string | null
   preloadMockupUrls: string[]
   activeColorSlug: string
@@ -139,6 +141,7 @@ export function TshirtFocusEditorModal({
   onChangeDisclaimer,
   onSaveToCart,
   onCreateAnother,
+  onOpenPreviewModal,
   activeMockupUrl,
   preloadMockupUrls,
   activeColorSlug,
@@ -221,6 +224,16 @@ export function TshirtFocusEditorModal({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {onOpenPreviewModal && (
+            <button
+              type="button"
+              onClick={onOpenPreviewModal}
+              className="px-2.5 sm:px-3.5 py-1.5 border border-primary/50 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Eye size={13} />
+              <span>Preview</span>
+            </button>
+          )}
           {quote && (
             <span className="font-mono font-black text-sm sm:text-base text-primary">
               ₹{quote.lineTotal.toLocaleString('en-IN')}

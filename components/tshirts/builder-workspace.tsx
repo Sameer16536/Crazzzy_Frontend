@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Loader2, CheckCircle2, PlusCircle, ShoppingBag, RotateCcw, Sparkles, Upload, Type } from 'lucide-react'
+import { Loader2, CheckCircle2, PlusCircle, ShoppingBag, RotateCcw, Sparkles, Upload, Type, Maximize2, ArrowDown } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { useAppDispatch } from '@/lib/store/hooks'
 import { addToCart, updateCartItemConfig } from '@/lib/store/slices/cart-slice'
@@ -15,6 +15,7 @@ import { AddonRecommendations, type AddonSlotKey } from './addon-recommendations
 import { CustomUploadModal } from './custom-upload-modal'
 import { CustomTextModal, type TextPlacementKey } from './custom-text-modal'
 import { CustomTshirtPreviewModal } from './custom-design-preview'
+import { TshirtFocusEditorModal } from './focus-editor-modal'
 import { StickyPurchaseBar } from './sticky-purchase-bar'
 import { buildCustomTextSvgDataUrl } from './text-render'
 import type {
@@ -90,6 +91,7 @@ export function BuilderWorkspace() {
   const [customUploadOpen, setCustomUploadOpen] = useState(false)
   const [customTextOpen, setCustomTextOpen] = useState(false)
   const [zoomPreviewOpen, setZoomPreviewOpen] = useState(false)
+  const [focusEditorOpen, setFocusEditorOpen] = useState(false)
   const [selectedLayerUid, setSelectedLayerUid] = useState<string | null>(null)
 
   // 1. Initial Bootstrap
@@ -1122,10 +1124,10 @@ export function BuilderWorkspace() {
           </div>
         )}
 
-        {/* 2-Column Split Studio from 768px+ (Tablet/Desktop) */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-7 items-start">
-          {/* LEFT: Natural Amazon-style scroll on mobile (no sticky jumpiness), Sticky Left Column on Tablet/Desktop */}
-          <div className="md:col-span-5 min-w-0 md:sticky md:top-20 z-20">
+        {/* Clean 2-Column Top Product Configurator */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* LEFT: Clean Uncluttered Garment Overview + Zoom & Edit Trigger */}
+          <div className="md:col-span-5 min-w-0">
             <TshirtPreviewCanvas
               mockupUrl={activeMockupUrl}
               preloadUrls={preloadMockupUrls}
@@ -1151,48 +1153,16 @@ export function BuilderWorkspace() {
                 setSelectedLayerUid(null)
                 setActiveSide('FRONT')
               }}
-              onOpenCustomUpload={() => setCustomUploadOpen(true)}
-              onOpenCustomText={() => setCustomTextOpen(true)}
-              onJumpToAddons={activeProduct.config.addonsEnabled && addons.length > 0 ? handleJumpToAddons : undefined}
+              onOpenFocusEditor={() => setFocusEditorOpen(true)}
               onOpenZoomModal={() => setZoomPreviewOpen(true)}
+              showResizeControls={false}
+              showActionStrip={false}
               customUploadEnabled={Boolean(activeProduct.config.customUploadEnabled)}
             />
-
-            {/* Mobile-only Scrollable Action Buttons cleanly placed under preview */}
-            <div className="md:hidden grid grid-cols-3 gap-1.5 mt-2.5">
-              {activeProduct.config.addonsEnabled && addons.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleJumpToAddons}
-                  className="inline-flex items-center justify-center gap-1 px-2 py-2 border border-primary/50 bg-primary/10 text-primary text-[11px] font-semibold whitespace-nowrap"
-                >
-                  <Sparkles size={12} className="shrink-0" />
-                  <span>Logos</span>
-                </button>
-              )}
-              {activeProduct.config.customUploadEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setCustomUploadOpen(true)}
-                  className="inline-flex items-center justify-center gap-1 px-2 py-2 border border-border bg-card text-foreground text-[11px] font-semibold whitespace-nowrap"
-                >
-                  <Upload size={12} className="shrink-0" />
-                  <span>Upload</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setCustomTextOpen(true)}
-                className="inline-flex items-center justify-center gap-1 px-2 py-2 border border-border bg-card text-foreground text-[11px] font-semibold whitespace-nowrap"
-              >
-                <Type size={12} className="shrink-0" />
-                <span>Add Text</span>
-              </button>
-            </div>
           </div>
 
-          {/* RIGHT: Scrollable Configurator, Artwork Library & Optional Add-Ons */}
-          <div className="md:col-span-7 min-w-0 space-y-6">
+          {/* RIGHT: Clean Variant Selector + Custom Creation Tools */}
+          <div className="md:col-span-7 min-w-0 space-y-4">
             <VariantSelector
               colors={colors}
               sizes={sizes}
@@ -1219,94 +1189,154 @@ export function BuilderWorkspace() {
               onJumpToAddons={activeProduct.config.addonsEnabled && addons.length > 0 ? handleJumpToAddons : undefined}
             />
 
-            {/* Main Artwork Library */}
-            <DesignBrowser
-              categoryTree={categoryTree}
-              tags={displayTags}
-              designs={designs}
-              loadingDesigns={loadingDesigns}
-              page={designPage}
-              totalPages={designTotalPages}
-              selectedCategorySlug={selectedCategorySlug}
-              selectedTagSlug={selectedTagSlug}
-              searchQuery={searchQuery}
-              sortBy={sortBy}
-              appliedDesignIds={appliedDesignIdsOnSide}
-              activeSide={activeSide}
-              onSelectCategory={(slug) => {
-                setSelectedCategorySlug(slug)
-                setSelectedTagSlug(null) // Auto-reset tag when switching main category
-                setDesignPage(1)
-              }}
-              onSelectTag={(slug) => {
-                setSelectedTagSlug(slug)
-                setDesignPage(1)
-              }}
-              onSearchChange={(q) => {
-                setSearchQuery(q)
-                setDesignPage(1)
-              }}
-              onSortChange={(s) => {
-                setSortBy(s)
-                setDesignPage(1)
-              }}
-              onPageChange={setDesignPage}
-              onSelectDesign={handleSelectDesign}
-            />
-
-            {/* Optional Add-ons (Below Library so main designs stay front-and-center) */}
-            {activeProduct.config.addonsEnabled && (
-              <AddonRecommendations
-                addons={addons}
-                appliedLayers={layers}
-                open={addonsOpen}
-                onOpenChange={setAddonsOpen}
-                onToggleAddon={handleToggleAddon}
-                onClearSlot={(slotKey) =>
-                  setLayers((prev) =>
-                    prev.filter((l) => {
-                      if (l.layerType !== 'ADDON') return true
-                      if (slotKey === 'both_sleeves') {
-                        return l.placementKey !== 'left_sleeve' && l.placementKey !== 'right_sleeve'
-                      }
-                      return l.placementKey !== 'left_chest'
-                    })
-                  )
-                }
-              />
-            )}
-
-            {/* Custom Artwork Disclaimer */}
-            {layers.some((l) => l.layerType === 'CUSTOM_UPLOAD') && (
-              <div className="p-4 sm:p-5 bg-card border border-primary/40 space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-primary">
-                  Custom Artwork Print Notice
-                </p>
-                <div className="text-xs text-muted-foreground space-y-1.5 leading-relaxed">
-                  <p>
-                    The digital preview is an approximate representation. Minor variations in print
-                    color, placement, and appearance may occur due to fabric and printing tolerances.
-                  </p>
-                  <p className="font-semibold text-foreground">
-                    Support: {activeProduct.config.disclaimerEmail} ·{' '}
-                    {activeProduct.config.disclaimerPhone}
-                  </p>
-                </div>
-                <label className="flex items-start gap-2.5 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={disclaimerAccepted}
-                    onChange={(e) => setDisclaimerAccepted(e.target.checked)}
-                    className="mt-0.5 accent-primary w-4 h-4"
-                  />
-                  <span className="text-xs font-semibold text-foreground">
-                    I have reviewed my uploaded artwork and preview and acknowledge the custom print terms.
-                  </span>
-                </label>
+            {/* Clean Customization Tools Strip */}
+            <div className="bg-card border border-border/60 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Create Your Own
+                </span>
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('artwork-library')?.scrollIntoView({ behavior: 'smooth' })}
+                  className="text-[11px] font-bold text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  Browse Designs <ArrowDown size={11} />
+                </button>
               </div>
-            )}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {activeProduct.config.customUploadEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomUploadOpen(true)}
+                    className="inline-flex items-center justify-center gap-2 px-3 py-2.5 border border-border hover:border-primary bg-background text-foreground hover:text-primary text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    <Upload size={14} className="shrink-0" />
+                    <span>Upload Art</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCustomTextOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 border border-border hover:border-primary bg-background text-foreground hover:text-primary text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                >
+                  <Type size={14} className="shrink-0" />
+                  <span>Add Text / #</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFocusEditorOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 border border-primary/50 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                >
+                  <Maximize2 size={14} className="shrink-0" />
+                  <span>Zoom Editor</span>
+                </button>
+              </div>
+
+              {layers.length > 0 && (
+                <div className="pt-2 border-t border-border/60 flex items-center justify-between gap-3 text-xs">
+                  <span className="text-muted-foreground truncate">
+                    <strong className="text-foreground">{layers.length}</strong> customization{layers.length > 1 ? 's' : ''} applied — open Zoom Editor to resize, drag, or move placement.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFocusEditorOpen(true)}
+                    className="text-primary font-bold uppercase text-[11px] tracking-wider shrink-0 hover:underline cursor-pointer"
+                  >
+                    Edit →
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
+
+        {/* Dedicated Full-Width Design Gallery Section */}
+        <DesignBrowser
+          categoryTree={categoryTree}
+          tags={displayTags}
+          designs={designs}
+          loadingDesigns={loadingDesigns}
+          page={designPage}
+          totalPages={designTotalPages}
+          selectedCategorySlug={selectedCategorySlug}
+          selectedTagSlug={selectedTagSlug}
+          searchQuery={searchQuery}
+          sortBy={sortBy}
+          appliedDesignIds={appliedDesignIdsOnSide}
+          activeSide={activeSide}
+          onSelectCategory={(slug) => {
+            setSelectedCategorySlug(slug)
+            setSelectedTagSlug(null)
+            setDesignPage(1)
+          }}
+          onSelectTag={(slug) => {
+            setSelectedTagSlug(slug)
+            setDesignPage(1)
+          }}
+          onSearchChange={(q) => {
+            setSearchQuery(q)
+            setDesignPage(1)
+          }}
+          onSortChange={(s) => {
+            setSortBy(s)
+            setDesignPage(1)
+          }}
+          onPageChange={setDesignPage}
+          onSelectDesign={handleSelectDesign}
+          onEditDesign={() => setFocusEditorOpen(true)}
+        />
+
+        {/* Optional Add-ons (Below Design Gallery) */}
+        {activeProduct.config.addonsEnabled && (
+          <AddonRecommendations
+            addons={addons}
+            appliedLayers={layers}
+            open={addonsOpen}
+            onOpenChange={setAddonsOpen}
+            onToggleAddon={handleToggleAddon}
+            onClearSlot={(slotKey) =>
+              setLayers((prev) =>
+                prev.filter((l) => {
+                  if (l.layerType !== 'ADDON') return true
+                  if (slotKey === 'both_sleeves') {
+                    return l.placementKey !== 'left_sleeve' && l.placementKey !== 'right_sleeve'
+                  }
+                  return l.placementKey !== 'left_chest'
+                })
+              )
+            }
+          />
+        )}
+
+        {/* Custom Artwork Disclaimer */}
+        {layers.some((l) => l.layerType === 'CUSTOM_UPLOAD') && (
+          <div className="p-4 sm:p-5 bg-card border border-primary/40 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-primary">
+              Custom Artwork Print Notice
+            </p>
+            <div className="text-xs text-muted-foreground space-y-1.5 leading-relaxed">
+              <p>
+                The digital preview is an approximate representation. Minor variations in print
+                color, placement, and appearance may occur due to fabric and printing tolerances.
+              </p>
+              <p className="font-semibold text-foreground">
+                Support: {activeProduct.config.disclaimerEmail} ·{' '}
+                {activeProduct.config.disclaimerPhone}
+              </p>
+            </div>
+            <label className="flex items-start gap-2.5 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={disclaimerAccepted}
+                onChange={(e) => setDisclaimerAccepted(e.target.checked)}
+                className="mt-0.5 accent-primary w-4 h-4"
+              />
+              <span className="text-xs font-semibold text-foreground">
+                I have reviewed my uploaded artwork and preview and acknowledge the custom print terms.
+              </span>
+            </label>
+          </div>
+        )}
       </div>
 
       {/* Sticky Bottom Purchase Bar */}
@@ -1324,6 +1354,65 @@ export function BuilderWorkspace() {
           activeSide,
           layers,
           onOpenPreview: () => setZoomPreviewOpen(true),
+        }}
+      />
+
+      {/* Fullscreen Zoom & Focus Editor Modal (Vistaprint-style Zoomable Studio) */}
+      <TshirtFocusEditorModal
+        open={focusEditorOpen}
+        onOpenChange={setFocusEditorOpen}
+        product={activeProduct}
+        colors={colors}
+        sizes={sizes}
+        selectedColorId={selectedColorId}
+        selectedSizeId={selectedSizeId}
+        onSelectColor={(colorId) => {
+          setSelectedColorId(colorId)
+          const match = activeProduct.variants.find(
+            (v) => v.colorId === colorId && v.sizeId === selectedSizeId && v.isActive && v.stock > 0
+          )
+          if (!match) {
+            const fallback = activeProduct.variants.find(
+              (v) => v.colorId === colorId && v.isActive && v.stock > 0
+            )
+            if (fallback) setSelectedSizeId(fallback.sizeId)
+          }
+        }}
+        onSelectSize={setSelectedSizeId}
+        activeSide={activeSide}
+        onSwitchSide={setActiveSide}
+        layers={layers}
+        activePrintZones={activePrintZones}
+        selectedLayerUid={selectedLayerUid}
+        onSelectLayer={setSelectedLayerUid}
+        onUpdateLayerRect={handleUpdateLayerRect}
+        onMoveLayerPlacement={handleMoveLayerPlacement}
+        onRemoveLayer={(uid) => {
+          setLayers((prev) => prev.filter((l) => l.uid !== uid))
+          if (selectedLayerUid === uid) setSelectedLayerUid(null)
+        }}
+        onClearSide={(side) =>
+          setLayers((prev) => prev.filter((l) => !(l.side === side && l.layerType !== 'ADDON')))
+        }
+        onResetAll={() => {
+          setLayers([])
+          setDisclaimerAccepted(false)
+          setSelectedLayerUid(null)
+          setActiveSide('FRONT')
+        }}
+        onOpenCustomUpload={() => setCustomUploadOpen(true)}
+        onOpenCustomText={() => setCustomTextOpen(true)}
+        addons={addons}
+        onToggleAddon={handleToggleAddon}
+        quote={quote}
+        activeMockupUrl={activeMockupUrl}
+        preloadMockupUrls={preloadMockupUrls}
+        activeColorSlug={activeColorSlug}
+        onBrowseDesigns={() => {
+          setFocusEditorOpen(false)
+          setTimeout(() => {
+            document.getElementById('artwork-library')?.scrollIntoView({ behavior: 'smooth' })
+          }, 80)
         }}
       />
 

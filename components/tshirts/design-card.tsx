@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { Check, X } from 'lucide-react'
+import { Check, Maximize2, X } from 'lucide-react'
 import type { BuilderDesign } from './types'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
 
@@ -9,6 +9,7 @@ interface DesignCardProps {
   design: BuilderDesign
   isSelected: boolean
   onSelect: (design: BuilderDesign) => void
+  onEditDesign?: () => void
 }
 
 function formatDesignTitle(raw: string): string {
@@ -27,7 +28,7 @@ function formatDesignTitle(raw: string): string {
   return clean.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
-export function DesignCard({ design, isSelected, onSelect }: DesignCardProps) {
+export function DesignCard({ design, isSelected, onSelect, onEditDesign }: DesignCardProps) {
   const thumb = resolveImageUrl(design.thumbnailUrl || design.previewUrl)
   const displayTitle = formatDesignTitle(design.title)
   const hasExtraPrice = design.pricingMode === 'FIXED' && design.extraPrice > 0
@@ -40,9 +41,16 @@ export function DesignCard({ design, isSelected, onSelect }: DesignCardProps) {
     : null
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onSelect(design)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onSelect(design)
+        }
+      }}
       className={`group font-[var(--font-body)] text-left border bg-card overflow-hidden transition-all duration-200 flex flex-col cursor-pointer ${
         isSelected
           ? 'border-primary ring-2 ring-primary/80 shadow-md shadow-primary/10'
@@ -79,6 +87,18 @@ export function DesignCard({ design, isSelected, onSelect }: DesignCardProps) {
         <div className="flex items-center justify-between pt-0.5 gap-2">
           {hasExtraPrice ? (
             <span className="text-xs font-mono font-bold text-primary">+₹{design.extraPrice}</span>
+          ) : isSelected && onEditDesign ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onEditDesign()
+              }}
+              className="text-[10px] font-bold uppercase tracking-wider text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Maximize2 size={10} />
+              Edit / Zoom
+            </button>
           ) : (
             <span />
           )}
@@ -102,6 +122,6 @@ export function DesignCard({ design, isSelected, onSelect }: DesignCardProps) {
           </span>
         </div>
       </div>
-    </button>
+    </div>
   )
 }

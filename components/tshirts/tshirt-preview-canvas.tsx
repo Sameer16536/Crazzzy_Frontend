@@ -42,6 +42,11 @@ interface TshirtPreviewCanvasProps {
   onOpenCustomText?: () => void
   onJumpToAddons?: () => void
   onOpenZoomModal?: () => void
+  onOpenFocusEditor?: () => void
+  canvasZoom?: number
+  showResizeControls?: boolean
+  showActionStrip?: boolean
+  stageMaxWidthClass?: string
   customUploadEnabled: boolean
 }
 
@@ -80,8 +85,14 @@ export function TshirtPreviewCanvas({
   onOpenCustomText,
   onJumpToAddons,
   onOpenZoomModal,
+  onOpenFocusEditor,
+  canvasZoom = 1,
+  showResizeControls = true,
+  showActionStrip = false,
+  stageMaxWidthClass = 'max-w-[270px] sm:max-w-[320px] md:max-w-full',
   customUploadEnabled,
 }: TshirtPreviewCanvasProps) {
+  const viewportRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage | null>(null)
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map())
@@ -120,10 +131,10 @@ export function TshirtPreviewCanvas({
   )
 
   useEffect(() => {
-    const el = containerRef.current
+    const el = viewportRef.current
     if (!el) return
     const update = () => {
-      const w = Math.max(220, Math.min(460, el.clientWidth))
+      const w = Math.max(220, Math.min(500, el.clientWidth))
       const h = Math.round(w * STAGE_VISIBLE_RATIO)
       setStageSize({ width: w, height: h })
     }
@@ -132,6 +143,17 @@ export function TshirtPreviewCanvas({
     obs.observe(el)
     return () => obs.disconnect()
   }, [])
+
+  // Center viewport cleanly on the print area when zoomed in > 100%
+  useEffect(() => {
+    const vp = viewportRef.current
+    if (!vp || canvasZoom <= 1) return
+    const raf = requestAnimationFrame(() => {
+      vp.scrollLeft = Math.max(0, (vp.scrollWidth - vp.clientWidth) / 2)
+      vp.scrollTop = Math.max(0, (vp.scrollHeight - vp.clientHeight) * 0.42)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [canvasZoom, stageSize])
 
   // Preload active product color mockups cleanly in background so switching swatches is instant
   useEffect(() => {
@@ -201,35 +223,39 @@ export function TshirtPreviewCanvas({
     const container = containerRef.current
     if (!container) return
 
+    const scaledW = Math.round(stageSize.width * canvasZoom)
+    const scaledH = Math.round(stageSize.height * canvasZoom)
+
     if (!stageRef.current) {
       stageRef.current = new Konva.Stage({
         container,
-        width: stageSize.width,
-        height: stageSize.height,
+        width: scaledW,
+        height: scaledH,
       })
     } else {
-      stageRef.current.width(stageSize.width)
-      stageRef.current.height(stageSize.height)
+      stageRef.current.width(scaledW)
+      stageRef.current.height(scaledH)
     }
 
     const stage = stageRef.current
     stage.destroyChildren()
     const { width: W, height: H } = stageSize
     const logicalH = Math.round(W / ASPECT_RATIO)
+    const effScale = STAGE_CROP_ZOOM * canvasZoom
 
     // Layer 1: Background fill + evenly cropped Flat-Lay Studio Garment Photo (zero blank flash on color change)
     const bgLayer = new Konva.Layer({ listening: false })
-    bgLayer.add(new Konva.Rect({ x: 0, y: 0, width: W, height: H, fill: '#f3f2ef' }))
+    bgLayer.add(new Konva.Rect({ x: 0, y: 0, width: scaledW, height: scaledH, fill: '#f3f2ef' }))
     stage.add(bgLayer)
 
     const sharedTransform = {
       listening: false,
-      x: W / 2,
-      y: H / 2,
+      x: scaledW / 2,
+      y: scaledH / 2,
       offsetX: W / 2,
       offsetY: logicalH / 2,
-      scaleX: STAGE_CROP_ZOOM,
-      scaleY: STAGE_CROP_ZOOM,
+      scaleX: effScale,
+      scaleY: effScale,
     }
 
     const baseLayer = new Konva.Layer(sharedTransform)
@@ -447,8 +473,8 @@ export function TshirtPreviewCanvas({
         padding: 2,
         boundBoxFunc: (oldBox, newBox) => {
           const minDim = 8
-          const maxBoxW = z.normWidth * W * STAGE_CROP_ZOOM
-          const maxBoxH = z.normHeight * logicalH * STAGE_CROP_ZOOM
+          const maxBoxW = z.normWidth * W * effScale
+          const maxBoxH = z.normHeight * logicalH * effScale
           if (
             newBox.width < minDim ||
             newBox.height < minDim ||
@@ -467,6 +493,7 @@ export function TshirtPreviewCanvas({
     stage.draw()
   }, [
     stageSize,
+    canvasZoom,
     resolvedShirtSrc,
     sideLayers,
     loadedTick,
@@ -529,8 +556,8 @@ export function TshirtPreviewCanvas({
         </div>
       </div>
 
-      {/* Desktop/Tablet Action Strip (kept inside scrollable panel on mobile so top stays clean) */}
-      {(onJumpToAddons || (customUploadEnabled && onOpenCustomUpload) || onOpenCustomText) && (
+      {/* Optional Action Strip (hidden in clean overview mode) */}
+      {showActionStrip && (onJumpToAddons || (customUploadEnabled && onOpenCustomUpload) || onOpenCustomText) && (
         <div className="hidden md:grid grid-cols-3 gap-2">
           {onJumpToAddons && (
             <button
@@ -565,33 +592,59 @@ export function TshirtPreviewCanvas({
         </div>
       )}
 
-      {/* Studio Garment Stage — compact centered Amazon-style box on mobile, full sticky stage on tablet/desktop */}
-      <div className="w-full max-w-[270px] sm:max-w-[320px] md:max-w-full mx-auto relative bg-[#f3f2ef] border border-border/60 overflow-hidden flex items-center justify-center">
+      {/* Studio Garment Stage — pan-scrollable when canvasZoom > 1 */}
+      <div className={`w-full ${stageMaxWidthClass} mx-auto relative bg-[#f3f2ef] border border-border/60 overflow-hidden`}>
         <div
-          ref={containerRef}
-          className="w-full md:max-w-[440px] aspect-[1/0.88] select-none mx-auto"
-        />
-        <span className="hidden sm:inline-block absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider">
+          ref={viewportRef}
+          className={`w-full aspect-[1/0.88] ${canvasZoom > 1 ? 'overflow-auto cursor-grab active:cursor-grabbing' : 'overflow-hidden flex items-center justify-center'}`}
+        >
+          <div
+            ref={containerRef}
+            style={
+              canvasZoom > 1
+                ? {
+                    width: Math.round(stageSize.width * canvasZoom),
+                    height: Math.round(stageSize.height * canvasZoom),
+                    margin: '0 auto',
+                  }
+                : { width: '100%', height: '100%' }
+            }
+            className="select-none"
+          />
+        </div>
+        <span className="hidden sm:inline-block absolute top-2.5 left-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider pointer-events-none">
           {activeSide} View
         </span>
-        {onOpenZoomModal && (
+        {(onOpenFocusEditor || onOpenZoomModal) && canvasZoom <= 1 && (
           <button
             type="button"
-            onClick={onOpenZoomModal}
-            aria-label="Zoom preview"
-            className="absolute bottom-2 right-2 bg-neutral-900/80 hover:bg-neutral-900 text-white p-1.5 rounded-sm inline-flex items-center gap-1 text-[10px] font-semibold"
+            onClick={onOpenFocusEditor || onOpenZoomModal}
+            aria-label="Zoom and edit design"
+            className="absolute bottom-2 right-2 bg-neutral-900/85 hover:bg-primary hover:text-primary-foreground text-white px-2.5 py-1.5 rounded-sm inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors shadow"
           >
             <Maximize2 size={12} />
-            <span className="hidden sm:inline">Zoom</span>
+            <span>{onOpenFocusEditor ? 'Edit & Zoom' : 'Zoom'}</span>
           </button>
         )}
         {isLoadingShirt && (
-          <span className="absolute top-2.5 right-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-semibold inline-flex items-center gap-1.5">
+          <span className="absolute top-2.5 right-2.5 bg-neutral-900/80 text-white px-2.5 py-1 text-[10px] font-semibold inline-flex items-center gap-1.5 pointer-events-none">
             <Loader2 size={11} className="animate-spin" />
             Loading color...
           </span>
         )}
       </div>
+
+      {/* Prominent Customize / Zoom Trigger in Clean Overview Mode */}
+      {!showResizeControls && onOpenFocusEditor && (
+        <button
+          type="button"
+          onClick={onOpenFocusEditor}
+          className="w-full py-2.5 px-3 bg-primary/12 hover:bg-primary/20 border border-primary/50 text-primary text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+        >
+          <Maximize2 size={14} />
+          <span>{layers.length > 0 ? 'Zoom & Edit My Design' : 'Open Zoom Customizer'}</span>
+        </button>
+      )}
 
       {/* Unified Side Status Pills */}
       <div className="grid grid-cols-2 gap-2">
@@ -660,8 +713,8 @@ export function TshirtPreviewCanvas({
         </div>
       </div>
 
-      {/* Vistaprint-style Safe-Zone Resize & Physical Print Readout for active layer */}
-      {(() => {
+      {/* Vistaprint-style Safe-Zone Resize & Physical Print Readout (shown inside Focus Studio / when showResizeControls is true) */}
+      {showResizeControls && (() => {
         const resizableOnSide = sideLayers.filter(
           (l) => l.placementKey !== 'left_sleeve' && l.placementKey !== 'right_sleeve'
         )

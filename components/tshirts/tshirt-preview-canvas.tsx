@@ -446,14 +446,14 @@ export function TshirtPreviewCanvas({
         anchorSize: 9,
         padding: 2,
         boundBoxFunc: (oldBox, newBox) => {
-          const minDim = 24
+          const minDim = 8
           const maxBoxW = z.normWidth * W * STAGE_CROP_ZOOM
           const maxBoxH = z.normHeight * logicalH * STAGE_CROP_ZOOM
           if (
             newBox.width < minDim ||
             newBox.height < minDim ||
-            newBox.width > maxBoxW + 2 ||
-            newBox.height > maxBoxH + 2
+            newBox.width > maxBoxW + 4 ||
+            newBox.height > maxBoxH + 4
           ) {
             return oldBox
           }

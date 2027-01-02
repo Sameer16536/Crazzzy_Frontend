@@ -684,8 +684,9 @@ export function BuilderWorkspace() {
     }
 
     const zoneVisualRatio = (zone.normWidth * 3) / (Math.max(0.01, zone.normHeight) * 4)
-    let w = zone.normWidth * 0.86
-    let h = zone.normHeight * 0.86
+    const defaultFill = spec.mode === 'NAME_NUMBER' ? 0.96 : 0.86
+    let w = zone.normWidth * defaultFill
+    let h = zone.normHeight * defaultFill
     if (aspectRatio > zoneVisualRatio) {
       h = (w / Math.max(0.1, aspectRatio)) * (3 / 4)
     } else {
@@ -705,6 +706,8 @@ export function BuilderWorkspace() {
     const normX = zone.normX + (zone.normWidth - w) / 2
     const normY = hasMainGraphic
       ? Math.max(zone.normY, zone.normY + zone.normHeight - h - 0.01)
+      : spec.mode === 'NAME_NUMBER' && placementKey !== 'left_chest'
+      ? zone.normY + 0.01
       : zone.normY + (zone.normHeight - h) / 2
 
     const textLayer: CanvasLayer = {

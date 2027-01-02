@@ -44,28 +44,33 @@ export function buildCustomTextSvgDataUrl(spec: CustomTextSpec): {
   const align = spec.textAlign || 'center'
 
   const anchor = align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'
-  const svgW = 600
-  const xPos = align === 'left' ? 24 : align === 'right' ? svgW - 24 : svgW / 2
 
   if (spec.mode === 'NAME_NUMBER') {
+    const svgW = 520
+    const xPos = align === 'left' ? 20 : align === 'right' ? svgW - 20 : svgW / 2
     const nameLines = cleanText ? [cleanText.toUpperCase()] : []
     const numStr = cleanNumber || '07'
-    const nameFontSize = nameLines.length ? Math.min(78, Math.max(38, Math.floor(460 / Math.max(4, nameLines[0].length)))) : 0
-    const numFontSize = 210
-    const svgH = (nameLines.length ? 96 : 16) + 230
-    const numY = (nameLines.length ? 110 : 30) + numFontSize * 0.85
+    const nameFontSize = nameLines.length
+      ? Math.min(110, Math.max(54, Math.floor(440 / Math.max(4, nameLines[0].length * 0.62))))
+      : 0
+    const numFontSize =
+      numStr.length >= 3 ? Math.max(180, Math.round((440 * 2.1) / numStr.length)) : 440
+    const nameBaseline = 104
+    const numCapHeight = Math.round(numFontSize * 0.78)
+    const numBaseline = (nameLines.length ? 152 : 30) + numCapHeight
+    const svgH = numBaseline + 28
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">
       ${
         nameLines.length
-          ? `<text x="${xPos}" y="76" text-anchor="${anchor}" font-family="${escapeXml(
+          ? `<text x="${xPos}" y="${nameBaseline}" text-anchor="${anchor}" font-family="${escapeXml(
               fontFamily
-            )}" font-size="${nameFontSize}" font-weight="${weight}" letter-spacing="3" fill="${escapeXml(
+            )}" font-size="${nameFontSize}" font-weight="${weight}" letter-spacing="6" fill="${escapeXml(
               color
             )}">${escapeXml(nameLines[0])}</text>`
           : ''
       }
-      <text x="${xPos}" y="${numY}" text-anchor="${anchor}" font-family="${escapeXml(
+      <text x="${xPos}" y="${numBaseline}" text-anchor="${anchor}" font-family="${escapeXml(
       fontFamily
     )}" font-size="${numFontSize}" font-weight="900" fill="${escapeXml(color)}">${escapeXml(
       numStr
@@ -79,6 +84,9 @@ export function buildCustomTextSvgDataUrl(spec: CustomTextSpec): {
       displayTitle: displayTitle || 'Name & Number',
     }
   }
+
+  const svgW = 600
+  const xPos = align === 'left' ? 24 : align === 'right' ? svgW - 24 : svgW / 2
 
   const lines = cleanText
     .split(/\r?\n/)

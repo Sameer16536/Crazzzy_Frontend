@@ -31,6 +31,10 @@ interface TshirtPreviewCanvasProps {
     normWidth: number,
     normHeight: number
   ) => void
+  onMoveLayerPlacement?: (
+    uid: string,
+    placementKey: 'front_centre' | 'back_centre' | 'left_chest'
+  ) => void
   onRemoveLayer: (uid: string) => void
   onClearSide: (side: 'FRONT' | 'BACK') => void
   onResetAll: () => void
@@ -68,6 +72,7 @@ export function TshirtPreviewCanvas({
   selectedLayerUid,
   onSelectLayer,
   onUpdateLayerRect,
+  onMoveLayerPlacement,
   onRemoveLayer,
   onClearSide,
   onResetAll,
@@ -94,8 +99,12 @@ export function TshirtPreviewCanvas({
       : `/mockups/tshirts/oversized-${colorSlug}-${activeSide.toLowerCase()}.png`
 
   const sideLayers = layers.filter((l) => l.side === activeSide)
-  const frontMainLayer = layers.find((l) => l.side === 'FRONT' && l.layerType !== 'ADDON')
-  const backMainLayer = layers.find((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
+  const frontMainLayer = layers.find(
+    (l) => l.side === 'FRONT' && l.layerType !== 'ADDON' && l.placementKey !== 'left_chest'
+  )
+  const backMainLayer = layers.find(
+    (l) => l.side === 'BACK' && l.layerType !== 'ADDON' && l.placementKey !== 'left_chest'
+  )
   const activeMainUid = (activeSide === 'BACK' ? backMainLayer : frontMainLayer)?.uid || null
 
   // Show dashed print-area guide briefly on side switch / apply, then auto-hide after 5s
@@ -795,6 +804,45 @@ export function TshirtPreviewCanvas({
                 </button>
               ))}
             </div>
+
+            {onMoveLayerPlacement && (editLayer.layerType === 'CUSTOM_UPLOAD' || editLayer.layerType === 'CUSTOM_TEXT' || editLayer.layerType === 'DESIGN') && (
+              <div className="pt-1 border-t border-border/60 flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground shrink-0">
+                  Move To
+                </span>
+                <div className="grid grid-cols-3 gap-1 flex-1 max-w-[230px]">
+                  {(editLayer.layerType === 'DESIGN'
+                    ? [
+                        { key: 'front_centre', label: 'Front' },
+                        { key: 'back_centre', label: 'Back' },
+                      ]
+                    : [
+                        { key: 'front_centre', label: 'Front' },
+                        { key: 'back_centre', label: 'Back' },
+                        { key: 'left_chest', label: 'Logo' },
+                      ]
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() =>
+                        onMoveLayerPlacement(
+                          editLayer.uid,
+                          opt.key as 'front_centre' | 'back_centre' | 'left_chest'
+                        )
+                      }
+                      className={`py-1 border text-[10px] font-bold uppercase transition-colors ${
+                        editLayer.placementKey === opt.key
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )
       })()}

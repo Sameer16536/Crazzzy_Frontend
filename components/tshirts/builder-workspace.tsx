@@ -746,6 +746,105 @@ export function BuilderWorkspace() {
     )
   }
 
+  const handleMoveLayerPlacement = (
+    uid: string,
+    targetKey: 'front_centre' | 'back_centre' | 'left_chest'
+  ) => {
+    const targetLayer = layers.find((l) => l.uid === uid)
+    if (!targetLayer || targetLayer.placementKey === targetKey) return
+    if (targetLayer.layerType === 'DESIGN' && targetKey === 'left_chest') return
+
+    const curZone = activePrintZones.find((z) => z.placementKey === targetLayer.placementKey)
+    const targetZone = activePrintZones.find((z) => z.placementKey === targetKey)
+    if (!targetZone) {
+      toast.error('Target placement zone is unavailable for this garment.')
+      return
+    }
+
+    const targetSide = (targetZone.side === 'BACK' ? 'BACK' : 'FRONT') as 'FRONT' | 'BACK'
+
+    if (targetLayer.layerType === 'CUSTOM_TEXT' && targetKey !== 'left_chest') {
+      const existingTextsOnTarget = layers.filter(
+        (l) =>
+          l.uid !== uid &&
+          l.layerType === 'CUSTOM_TEXT' &&
+          l.placementKey !== 'left_chest' &&
+          l.side === targetSide
+      )
+      if (existingTextsOnTarget.length >= 2) {
+        toast.info(`Maximum 2 text blocks allowed on the ${targetSide.toLowerCase()}.`)
+        return
+      }
+    }
+
+    const visualAspect =
+      targetLayer.aspectRatio ||
+      (targetLayer.normWidth * 3) / (Math.max(0.01, targetLayer.normHeight) * 4)
+    const curFitFactor = curZone
+      ? Math.min(
+          curZone.normWidth / Math.max(0.01, targetLayer.normWidth),
+          curZone.normHeight / Math.max(0.01, targetLayer.normHeight)
+        )
+      : 1
+    const preserveScalePct =
+      targetLayer.placementKey !== 'left_chest' && targetKey !== 'left_chest' && curZone
+        ? Math.max(0.25, Math.min(1, 1 / Math.max(0.01, curFitFactor)))
+        : targetLayer.layerType === 'CUSTOM_TEXT'
+        ? 0.86
+        : 1
+
+    const targetVisualRatio = (targetZone.normWidth * 3) / (Math.max(0.01, targetZone.normHeight) * 4)
+    let w = targetZone.normWidth * preserveScalePct
+    let h = targetZone.normHeight * preserveScalePct
+    if (visualAspect > targetVisualRatio) {
+      h = (w / Math.max(0.1, visualAspect)) * (3 / 4)
+    } else {
+      w = h * visualAspect * (4 / 3)
+    }
+    w = Math.min(targetZone.normWidth, w)
+    h = Math.min(targetZone.normHeight, h)
+
+    const cleanBaseTitle = targetLayer.originalFilename || targetLayer.title.replace(/\s*\(Left Chest\)$/i, '')
+    const updatedLayer: CanvasLayer = {
+      ...targetLayer,
+      title: targetKey === 'left_chest' && targetLayer.layerType === 'CUSTOM_UPLOAD'
+        ? `${cleanBaseTitle} (Left Chest)`
+        : cleanBaseTitle,
+      placementKey: targetZone.placementKey,
+      side: targetSide,
+      normX: targetZone.normX + (targetZone.normWidth - w) / 2,
+      normY: targetZone.normY + (targetZone.normHeight - h) / 2,
+      normWidth: w,
+      normHeight: h,
+      price:
+        targetLayer.layerType === 'CUSTOM_UPLOAD'
+          ? targetKey === 'left_chest'
+            ? activeProduct?.config.customLogoUploadPrice ?? 70
+            : activeProduct?.config.customUploadPrice || 0
+          : targetLayer.price,
+    }
+
+    setLayers((prev) => {
+      const remaining = prev.filter((l) => {
+        if (l.uid === uid) return false
+        if (targetKey === 'left_chest' && l.placementKey === 'left_chest') return false
+        if (
+          targetKey !== 'left_chest' &&
+          targetLayer.layerType !== 'CUSTOM_TEXT' &&
+          l.side === targetSide &&
+          (l.layerType === 'DESIGN' ||
+            (l.layerType === 'CUSTOM_UPLOAD' && l.placementKey !== 'left_chest'))
+        ) {
+          return false
+        }
+        return true
+      })
+      return [...remaining, updatedLayer]
+    })
+    setActiveSide(targetSide)
+    setSelectedLayerUid(uid)
+  }
+
   const handleAddToCart = async (mode: 'update' | 'new' = 'new') => {
     if (!activeProduct || !selectedColorId || !selectedSizeId) return
     const hasMain = layers.some(
@@ -1035,6 +1134,7 @@ export function BuilderWorkspace() {
               selectedLayerUid={selectedLayerUid}
               onSelectLayer={setSelectedLayerUid}
               onUpdateLayerRect={handleUpdateLayerRect}
+              onMoveLayerPlacement={handleMoveLayerPlacement}
               onRemoveLayer={(uid) => {
                 setLayers((prev) => prev.filter((l) => l.uid !== uid))
                 if (selectedLayerUid === uid) setSelectedLayerUid(null)

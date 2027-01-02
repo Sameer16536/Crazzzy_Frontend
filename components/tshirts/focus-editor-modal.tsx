@@ -524,9 +524,9 @@ export function TshirtFocusEditorModal({
           </aside>
         )}
 
-        {/* Center Hero Canvas Stage (Drag-to-Pan + Scroll/Pinch Zoom, zero scrollbars) */}
-        <main className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 bg-muted/15 flex flex-col items-center">
-          <div className="w-full max-w-[490px] space-y-2.5">
+        {/* Center Hero Canvas Stage — scales to fill available workspace without empty gaps */}
+        <main className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-4 bg-muted/15 flex flex-col items-center justify-start lg:justify-center">
+          <div className="w-full max-w-[540px] lg:max-w-[min(900px,calc((100dvh-12.5rem)/0.88))] space-y-2">
             {/* Compact Zoom Control Pill Bar */}
             <div className="flex items-center justify-between gap-2 px-3 py-1.5 border border-border bg-card">
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -589,7 +589,8 @@ export function TshirtFocusEditorModal({
               enablePanZoom={true}
               showResizeControls={false}
               showActionStrip={false}
-              stageMaxWidthClass="max-w-[490px]"
+              stageMaxWidthClass="max-w-none"
+              maxStageWidth={900}
               customUploadEnabled={Boolean(product.config.customUploadEnabled)}
             />
 

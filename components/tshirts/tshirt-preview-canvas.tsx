@@ -49,6 +49,7 @@ interface TshirtPreviewCanvasProps {
   showResizeControls?: boolean
   showActionStrip?: boolean
   stageMaxWidthClass?: string
+  maxStageWidth?: number
   customUploadEnabled: boolean
 }
 
@@ -94,6 +95,7 @@ export function TshirtPreviewCanvas({
   showResizeControls = true,
   showActionStrip = false,
   stageMaxWidthClass = 'max-w-[270px] sm:max-w-[320px] md:max-w-full',
+  maxStageWidth = 500,
   customUploadEnabled,
 }: TshirtPreviewCanvasProps) {
   const viewportRef = useRef<HTMLDivElement>(null)
@@ -144,7 +146,7 @@ export function TshirtPreviewCanvas({
     const el = viewportRef.current
     if (!el) return
     const update = () => {
-      const w = Math.max(220, Math.min(500, el.clientWidth))
+      const w = Math.max(220, Math.min(maxStageWidth, el.clientWidth))
       const h = Math.round(w * STAGE_VISIBLE_RATIO)
       setStageSize({ width: w, height: h })
     }
@@ -152,7 +154,7 @@ export function TshirtPreviewCanvas({
     const obs = new ResizeObserver(update)
     obs.observe(el)
     return () => obs.disconnect()
-  }, [])
+  }, [maxStageWidth])
 
   // Clamp or reset camera pan offset whenever zoom changes
   useEffect(() => {

@@ -5,8 +5,10 @@ import { api } from '@/lib/api-client'
 import { Card } from '@/components/ui/card'
 import { StatusBadge } from '../status-badge'
 import { OrderActions } from './order-actions'
-import { Loader2, Package, Search, Filter, Copy, Check, Truck, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Loader2, Package, Search, Filter, Copy, Check, Truck, ChevronLeft, ChevronRight, Printer, ExternalLink } from 'lucide-react'
 import { useCatalog } from '@/lib/catalog/use-catalog'
+import { resolveImageUrl } from '@/lib/catalog/catalog-context'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 
 
@@ -25,6 +27,7 @@ export function OrdersTable() {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [totalPages, setTotalPages] = useState(1)
   const [totalOrders, setTotalOrders] = useState(0)
+  const [printSheetOrder, setPrintSheetOrder] = useState<any | null>(null)
   const limit = 10
 
   const copyToClipboard = (id: string) => {
@@ -160,7 +163,19 @@ export function OrdersTable() {
                     <StatusBadge status={order.status.toLowerCase() as any} />
                   </td>
                   <td className="p-6 text-right">
-                    <OrderActions orderId={order.id} onUpdate={() => fetchOrders(searchQuery, currentPage)} />
+                    <div className="inline-flex items-center gap-2 justify-end">
+                      {(order.items || []).some((it: any) => it.configurationSnapshot) && (
+                        <button
+                          type="button"
+                          onClick={() => setPrintSheetOrder(order)}
+                          className="px-2.5 py-1.5 bg-primary/15 border border-primary/40 text-primary hover:bg-primary/25 rounded text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1"
+                        >
+                          <Printer size={12} />
+                          Print Specs
+                        </button>
+                      )}
+                      <OrderActions orderId={order.id} onUpdate={() => fetchOrders(searchQuery, currentPage)} />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -204,7 +219,19 @@ export function OrdersTable() {
                       </p>
                     )}
                   </div>
-                  <OrderActions orderId={order.id} onUpdate={() => fetchOrders(searchQuery, currentPage)} />
+                  <div className="inline-flex items-center gap-2">
+                    {(order.items || []).some((it: any) => it.configurationSnapshot) && (
+                      <button
+                        type="button"
+                        onClick={() => setPrintSheetOrder(order)}
+                        className="px-2.5 py-1.5 bg-primary/15 border border-primary/40 text-primary rounded text-[10px] font-black uppercase inline-flex items-center gap-1"
+                      >
+                        <Printer size={12} />
+                        Specs
+                      </button>
+                    )}
+                    <OrderActions orderId={order.id} onUpdate={() => fetchOrders(searchQuery, currentPage)} />
+                  </div>
                 </div>
                 
                 <div className="flex items-center justify-between pt-3 border-t border-white/5">
@@ -298,6 +325,117 @@ export function OrdersTable() {
           </div>
         )}
       </div>
+
+      {/* Custom T-Shirt Print Production Sheet Modal */}
+      <Dialog open={Boolean(printSheetOrder)} onOpenChange={(o) => !o && setPrintSheetOrder(null)}>
+        <DialogContent className="w-[calc(100%-1.5rem)] sm:max-w-2xl max-h-[85dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="uppercase tracking-wider text-sm font-black">
+              Print Production Sheet — Order #{String(printSheetOrder?.id || '').padStart(6, '0')}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 text-xs">
+            {(printSheetOrder?.items || [])
+              .filter((it: any) => it.configurationSnapshot)
+              .map((it: any) => {
+                const snap = it.configurationSnapshot
+                const data = snap.snapshotData || {}
+                const layers = data.layers || []
+                return (
+                  <div key={it.id} className="border border-border rounded-lg p-4 space-y-3 bg-card">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+                      <div>
+                        <p className="font-bold text-foreground text-sm">{snap.productTitle}</p>
+                        <p className="text-primary font-semibold uppercase text-[11px]">
+                          Color: {snap.colorName} · Size: {snap.sizeName} · Qty: {it.quantity}
+                        </p>
+                      </div>
+                      {data.variant?.sku && (
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          SKU: {data.variant.sku}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      {layers.map((l: any, idx: number) => {
+                        const spec = l.printSpec || {}
+                        const wIn = l.physicalWidthInches ?? spec.physicalWidthInches
+                        const hIn = l.physicalHeightInches ?? spec.physicalHeightInches
+                        const wCm = spec.physicalWidthCm ?? (wIn ? (Number(wIn) * 2.54).toFixed(1) : null)
+                        const hCm = spec.physicalHeightCm ?? (hIn ? (Number(hIn) * 2.54).toFixed(1) : null)
+                        const assetPreview = l.customUpload?.previewUrl || l.design?.previewUrl || l.addon?.previewUrl
+                        const textSpec = l.textSpec || (l.layerType === 'CUSTOM_TEXT' ? l.metadata : null)
+
+                        return (
+                          <div
+                            key={idx}
+                            className="p-3 rounded border border-border/80 bg-background flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 bg-primary/15 text-primary font-bold uppercase text-[10px]">
+                                  {l.side}
+                                </span>
+                                <span className="px-1.5 py-0.5 bg-muted text-muted-foreground font-mono text-[10px]">
+                                  {l.placementKey}
+                                </span>
+                                <span className="font-bold text-foreground">
+                                  {l.design?.title ||
+                                    l.addon?.name ||
+                                    l.customUpload?.originalFilename ||
+                                    (textSpec ? `Text: ${[textSpec.text, textSpec.numberText ? `#${textSpec.numberText}` : ''].filter(Boolean).join(' ')}` : l.layerType)}
+                                </span>
+                              </div>
+
+                              <p className="font-mono text-primary font-bold text-[11px]">
+                                Print Size: {wIn}&Prime; &times; {hIn}&Prime;
+                                {wCm && hCm ? ` (${wCm} × ${hCm} cm)` : ''}
+                                {spec.scalePercent ? ` · Scale ${spec.scalePercent}%` : ''}
+                              </p>
+
+                              {spec.offsetXInches !== undefined && (
+                                <p className="text-[11px] text-muted-foreground font-mono">
+                                  Center Offset: {spec.offsetXInches >= 0 ? `+${spec.offsetXInches}` : spec.offsetXInches}&Prime; X,{' '}
+                                  {spec.offsetYInches >= 0 ? `+${spec.offsetYInches}` : spec.offsetYInches}&Prime; Y
+                                </p>
+                              )}
+
+                              {textSpec && (
+                                <p className="text-[11px] text-muted-foreground">
+                                  Font: <strong className="text-foreground">{textSpec.fontLabel || textSpec.fontFamily}</strong> ·{' '}
+                                  Ink: <span className="font-mono">{textSpec.textColor}</span> · Align: {textSpec.textAlign}
+                                </p>
+                              )}
+
+                              {l.customUpload && (
+                                <p className="text-[11px] text-muted-foreground font-mono">
+                                  Source: {l.customUpload.widthPx}&times;{l.customUpload.heightPx}px · DPI {l.customUpload.dpiX || 150}
+                                </p>
+                              )}
+                            </div>
+
+                            {assetPreview && (
+                              <a
+                                href={resolveImageUrl(assetPreview)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-border hover:border-primary text-[11px] font-bold shrink-0"
+                              >
+                                <ExternalLink size={12} />
+                                View File
+                              </a>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

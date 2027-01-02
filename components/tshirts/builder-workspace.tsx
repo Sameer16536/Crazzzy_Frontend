@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Loader2, CheckCircle2, PlusCircle, ShoppingBag, RotateCcw, Sparkles, Upload } from 'lucide-react'
+import { Loader2, CheckCircle2, PlusCircle, ShoppingBag, RotateCcw, Sparkles, Upload, Type } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { useAppDispatch } from '@/lib/store/hooks'
 import { addToCart, updateCartItemConfig } from '@/lib/store/slices/cart-slice'
@@ -13,8 +13,10 @@ import { VariantSelector } from './variant-selector'
 import { DesignBrowser } from './design-browser'
 import { AddonRecommendations, type AddonSlotKey } from './addon-recommendations'
 import { CustomUploadModal } from './custom-upload-modal'
+import { CustomTextModal, type TextPlacementKey } from './custom-text-modal'
 import { CustomTshirtPreviewModal } from './custom-design-preview'
 import { StickyPurchaseBar } from './sticky-purchase-bar'
+import { buildCustomTextSvgDataUrl } from './text-render'
 import type {
   BuilderAddon,
   BuilderColor,
@@ -22,6 +24,7 @@ import type {
   BuilderProduct,
   BuilderSize,
   CanvasLayer,
+  CustomTextSpec,
   CustomUploadResponse,
   DesignCategoryNode,
   DesignTag,
@@ -85,7 +88,9 @@ export function BuilderWorkspace() {
   const [quoting, setQuoting] = useState(false)
   const [addingToCart, setAddingToCart] = useState(false)
   const [customUploadOpen, setCustomUploadOpen] = useState(false)
+  const [customTextOpen, setCustomTextOpen] = useState(false)
   const [zoomPreviewOpen, setZoomPreviewOpen] = useState(false)
+  const [selectedLayerUid, setSelectedLayerUid] = useState<string | null>(null)
 
   // 1. Initial Bootstrap
   useEffect(() => {
@@ -139,39 +144,50 @@ export function BuilderWorkspace() {
               setSelectedColorId(cfg.colorId)
               setSelectedSizeId(cfg.sizeId)
               setDisclaimerAccepted(Boolean(cfg.disclaimerAccepted))
-              const restoredLayers: CanvasLayer[] = (cfg.layers || []).map((l: any, idx: number) => ({
-                uid: `restored_${l.id || idx}_${Date.now()}`,
-                layerType: l.layerType,
-                title:
-                  l.design?.title ||
-                  l.addon?.name ||
-                  l.customUpload?.originalFilename ||
-                  l.layerType,
-                previewUrl:
+              const restoredLayers: CanvasLayer[] = (cfg.layers || []).map((l: any, idx: number) => {
+                let previewUrl =
                   l.design?.previewUrl ||
                   l.design?.thumbnailUrl ||
                   l.addon?.previewUrl ||
                   l.customUpload?.previewUrl ||
-                  '',
-                designId: l.designId || undefined,
-                addonId: l.addonId || undefined,
-                customUploadId: l.customUploadId || undefined,
-                placementKey: l.placementKey,
-                side: l.side,
-                normX: Number(l.normX),
-                normY: Number(l.normY),
-                normWidth: Number(l.normWidth),
-                normHeight: Number(l.normHeight),
-                rotationDeg: Number(l.rotationDeg || 0),
-                price:
-                  l.layerType === 'DESIGN' && l.design?.pricingMode === 'FIXED'
-                    ? Number(l.design.extraPrice || 0)
-                    : l.layerType === 'ADDON' && l.addon
-                    ? Number(l.addon.price || 0)
-                    : 0,
-                originalFilename: l.customUpload?.originalFilename,
-              }))
+                  ''
+                let title =
+                  l.design?.title ||
+                  l.addon?.name ||
+                  l.customUpload?.originalFilename ||
+                  l.layerType
+                if (l.layerType === 'CUSTOM_TEXT' && l.metadata) {
+                  const rendered = buildCustomTextSvgDataUrl(l.metadata as CustomTextSpec)
+                  previewUrl = rendered.dataUrl
+                  title = `Text: ${rendered.displayTitle}`
+                }
+                return {
+                  uid: `restored_${l.id || idx}_${Date.now()}`,
+                  layerType: l.layerType,
+                  title,
+                  previewUrl,
+                  designId: l.designId || undefined,
+                  addonId: l.addonId || undefined,
+                  customUploadId: l.customUploadId || undefined,
+                  placementKey: l.placementKey,
+                  side: l.side,
+                  normX: Number(l.normX),
+                  normY: Number(l.normY),
+                  normWidth: Number(l.normWidth),
+                  normHeight: Number(l.normHeight),
+                  rotationDeg: Number(l.rotationDeg || 0),
+                  price:
+                    l.layerType === 'DESIGN' && l.design?.pricingMode === 'FIXED'
+                      ? Number(l.design.extraPrice || 0)
+                      : l.layerType === 'ADDON' && l.addon
+                      ? Number(l.addon.price || 0)
+                      : 0,
+                  originalFilename: l.customUpload?.originalFilename,
+                  metadata: l.metadata || null,
+                }
+              })
               setLayers(restoredLayers)
+              if (restoredLayers.length) setSelectedLayerUid(restoredLayers[0].uid)
               const hasFrontMain = restoredLayers.some((l) => l.side === 'FRONT' && l.layerType !== 'ADDON')
               const hasBackMain = restoredLayers.some((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
               setActiveSide(!hasFrontMain && hasBackMain ? 'BACK' : 'FRONT')
@@ -397,6 +413,7 @@ export function BuilderWorkspace() {
               normWidth: l.normWidth,
               normHeight: l.normHeight,
               rotationDeg: l.rotationDeg,
+              metadata: l.metadata || undefined,
             })),
           },
           { headers: { 'x-guest-token': guestToken } }
@@ -463,9 +480,17 @@ export function BuilderWorkspace() {
     }
 
     setLayers((prev) => [
-      ...prev.filter((l) => !(l.side === activeSide && l.layerType !== 'ADDON')),
+      ...prev.filter(
+        (l) =>
+          !(
+            l.side === activeSide &&
+            (l.layerType === 'DESIGN' ||
+              (l.layerType === 'CUSTOM_UPLOAD' && l.placementKey !== 'left_chest'))
+          )
+      ),
       nextLayer,
     ])
+    setSelectedLayerUid(nextLayer.uid)
   }
 
   const handleToggleAddon = (addon: BuilderAddon, slotKey: AddonSlotKey = 'left_chest') => {
@@ -572,19 +597,19 @@ export function BuilderWorkspace() {
   ) => {
     if (!activeProduct) return
     if (acceptedDisclaimer) setDisclaimerAccepted(true)
-    const targetSide: 'FRONT' | 'BACK' =
-      placementKey === 'back_centre' ? 'BACK' : placementKey === 'front_centre' ? 'FRONT' : activeSide
-    const targetKey = targetSide === 'BACK' ? 'back_centre' : 'front_centre'
+    const targetKey =
+      placementKey || (activeSide === 'BACK' ? 'back_centre' : 'front_centre')
+    const targetSide: 'FRONT' | 'BACK' = targetKey === 'back_centre' ? 'BACK' : 'FRONT'
     const zone =
       activePrintZones.find((z) => z.placementKey === targetKey) ||
       activePrintZones.find((z) => z.side === targetSide)
     if (!zone) return
 
     const uploadAspect = upload.widthPx / Math.max(1, upload.heightPx)
-    const zoneAspect = zone.normWidth / Math.max(0.01, zone.normHeight)
+    const zoneVisualRatio = (zone.normWidth * 3) / (Math.max(0.01, zone.normHeight) * 4)
     let w = zone.normWidth
     let h = zone.normHeight
-    if (uploadAspect > zoneAspect) {
+    if (uploadAspect > zoneVisualRatio) {
       h = (zone.normWidth / uploadAspect) * (3 / 4)
     } else {
       w = zone.normHeight * uploadAspect * (4 / 3)
@@ -593,9 +618,12 @@ export function BuilderWorkspace() {
     h = Math.min(zone.normHeight, h)
 
     const customLayer: CanvasLayer = {
-      uid: `custom_${targetSide}_${upload.id}`,
+      uid: `custom_${targetKey}_${upload.id}`,
       layerType: 'CUSTOM_UPLOAD',
-      title: upload.originalFilename,
+      title:
+        targetKey === 'left_chest'
+          ? `${upload.originalFilename} (Left Chest)`
+          : upload.originalFilename,
       previewUrl: upload.previewUrl,
       customUploadId: upload.id,
       placementKey: zone.placementKey,
@@ -606,23 +634,130 @@ export function BuilderWorkspace() {
       normHeight: h,
       aspectRatio: uploadAspect,
       rotationDeg: 0,
-      price: activeProduct.config.customUploadPrice || 0,
+      price:
+        targetKey === 'left_chest'
+          ? activeProduct.config.customLogoUploadPrice ?? 70
+          : activeProduct.config.customUploadPrice || 0,
       originalFilename: upload.originalFilename,
     }
 
-    setLayers((prev) => [
-      ...prev.filter((l) => !(l.side === targetSide && l.layerType !== 'ADDON')),
-      customLayer,
-    ])
+    setLayers((prev) => {
+      if (targetKey === 'left_chest') {
+        return [...prev.filter((l) => l.placementKey !== 'left_chest'), customLayer]
+      }
+      return [
+        ...prev.filter(
+          (l) =>
+            !(
+              l.side === targetSide &&
+              (l.layerType === 'DESIGN' ||
+                (l.layerType === 'CUSTOM_UPLOAD' && l.placementKey !== 'left_chest'))
+            )
+        ),
+        customLayer,
+      ]
+    })
     setActiveSide(targetSide)
+    setSelectedLayerUid(customLayer.uid)
+  }
+
+  const handleApplyCustomText = (
+    spec: CustomTextSpec,
+    placementKey: TextPlacementKey,
+    dataUrl: string,
+    aspectRatio: number,
+    displayTitle: string
+  ) => {
+    if (!activeProduct) return
+    const targetSide: 'FRONT' | 'BACK' = placementKey === 'back_centre' ? 'BACK' : 'FRONT'
+    const zone =
+      activePrintZones.find((z) => z.placementKey === placementKey) ||
+      activePrintZones.find((z) => z.side === targetSide)
+    if (!zone) return
+
+    const existingSideTexts = layers.filter(
+      (l) => l.layerType === 'CUSTOM_TEXT' && l.placementKey !== 'left_chest' && l.side === targetSide
+    )
+    if (placementKey !== 'left_chest' && existingSideTexts.length >= 2) {
+      toast.info(`Maximum 2 custom text blocks allowed on the ${targetSide.toLowerCase()}. Remove one first.`)
+      return
+    }
+
+    const zoneVisualRatio = (zone.normWidth * 3) / (Math.max(0.01, zone.normHeight) * 4)
+    let w = zone.normWidth * 0.86
+    let h = zone.normHeight * 0.86
+    if (aspectRatio > zoneVisualRatio) {
+      h = (w / Math.max(0.1, aspectRatio)) * (3 / 4)
+    } else {
+      w = h * aspectRatio * (4 / 3)
+    }
+    w = Math.min(zone.normWidth, w)
+    h = Math.min(zone.normHeight, h)
+
+    const hasMainGraphic =
+      placementKey !== 'left_chest' &&
+      layers.some(
+        (l) =>
+          l.side === targetSide &&
+          (l.layerType === 'DESIGN' ||
+            (l.layerType === 'CUSTOM_UPLOAD' && l.placementKey !== 'left_chest'))
+      )
+    const normX = zone.normX + (zone.normWidth - w) / 2
+    const normY = hasMainGraphic
+      ? Math.max(zone.normY, zone.normY + zone.normHeight - h - 0.01)
+      : zone.normY + (zone.normHeight - h) / 2
+
+    const textLayer: CanvasLayer = {
+      uid: `text_${placementKey}_${Date.now()}`,
+      layerType: 'CUSTOM_TEXT',
+      title: `Text: ${displayTitle}`,
+      previewUrl: dataUrl,
+      placementKey: zone.placementKey,
+      side: zone.side,
+      normX,
+      normY,
+      normWidth: w,
+      normHeight: h,
+      aspectRatio,
+      rotationDeg: 0,
+      price: activeProduct.config.customTextPrice ?? 49,
+      metadata: spec as unknown as Record<string, any>,
+    }
+
+    setLayers((prev) => {
+      if (placementKey === 'left_chest') {
+        return [...prev.filter((l) => l.placementKey !== 'left_chest'), textLayer]
+      }
+      return [...prev, textLayer]
+    })
+    setActiveSide(targetSide)
+    setSelectedLayerUid(textLayer.uid)
+  }
+
+  const handleUpdateLayerRect = (
+    uid: string,
+    normX: number,
+    normY: number,
+    normWidth: number,
+    normHeight: number
+  ) => {
+    setLayers((prev) =>
+      prev.map((l) => (l.uid === uid ? { ...l, normX, normY, normWidth, normHeight } : l))
+    )
   }
 
   const handleAddToCart = async (mode: 'update' | 'new' = 'new') => {
     if (!activeProduct || !selectedColorId || !selectedSizeId) return
-    const hasMain = layers.some((l) => l.layerType === 'DESIGN' || l.layerType === 'CUSTOM_UPLOAD')
+    const hasMain = layers.some(
+      (l) =>
+        (l.layerType === 'DESIGN' ||
+          l.layerType === 'CUSTOM_UPLOAD' ||
+          l.layerType === 'CUSTOM_TEXT') &&
+        l.placementKey !== 'left_chest'
+    )
     if (!hasMain) {
       document.getElementById('artwork-library')?.scrollIntoView({ behavior: 'smooth' })
-      toast.info('Pick a Front or Back design (or upload custom art) before adding to cart.')
+      toast.info('Add a Front or Back design, upload, or custom text before adding to cart.')
       return
     }
 
@@ -664,6 +799,7 @@ export function BuilderWorkspace() {
           normWidth: l.normWidth,
           normHeight: l.normHeight,
           rotationDeg: l.rotationDeg,
+          metadata: l.metadata || undefined,
         })),
       }
 
@@ -683,18 +819,26 @@ export function BuilderWorkspace() {
         name: saved.productTitle,
         variantName: `${saved.color.name} · ${saved.size.name}`,
         customizationSummary: `${saved.color.name} · ${saved.size.name} · ${layers.length} print(s)`,
-        customizationLayers: layers.map((l) => ({
-          label: l.title,
-          side: l.side,
-          placementKey: l.placementKey,
-          thumbnailUrl: l.previewUrl,
-          previewUrl: l.previewUrl,
-          normX: l.normX,
-          normY: l.normY,
-          normWidth: l.normWidth,
-          normHeight: l.normHeight,
-          rotationDeg: l.rotationDeg,
-        })),
+        customizationLayers: layers.map((l) => {
+          const spec = quote?.layerPrintSpecs?.find(
+            (s) => s.placementKey === l.placementKey && s.side === l.side && s.layerType === l.layerType
+          )
+          return {
+            label: l.title,
+            side: l.side,
+            placementKey: l.placementKey,
+            thumbnailUrl: l.previewUrl,
+            previewUrl: l.previewUrl,
+            normX: l.normX,
+            normY: l.normY,
+            normWidth: l.normWidth,
+            normHeight: l.normHeight,
+            rotationDeg: l.rotationDeg,
+            physicalInches: spec
+              ? `${spec.physicalWidthInches}" × ${spec.physicalHeightInches}" (${spec.physicalWidthCm} × ${spec.physicalHeightCm} cm)`
+              : undefined,
+          }
+        }),
         image: frontMockup,
         backImage: backMockup,
         price: Number(saved.unitPrice),
@@ -737,7 +881,11 @@ export function BuilderWorkspace() {
     layers.some((l) => l.side === 'BACK' && l.layerType !== 'ADDON')
 
   const hasMainDesign = layers.some(
-    (l) => l.layerType === 'DESIGN' || l.layerType === 'CUSTOM_UPLOAD'
+    (l) =>
+      (l.layerType === 'DESIGN' ||
+        l.layerType === 'CUSTOM_UPLOAD' ||
+        l.layerType === 'CUSTOM_TEXT') &&
+      l.placementKey !== 'left_chest'
   )
 
   const preloadMockupUrls = useMemo(
@@ -884,43 +1032,59 @@ export function BuilderWorkspace() {
               onSwitchSide={setActiveSide}
               layers={layers}
               activePrintZones={activePrintZones}
-              onRemoveLayer={(uid) => setLayers((prev) => prev.filter((l) => l.uid !== uid))}
+              selectedLayerUid={selectedLayerUid}
+              onSelectLayer={setSelectedLayerUid}
+              onUpdateLayerRect={handleUpdateLayerRect}
+              onRemoveLayer={(uid) => {
+                setLayers((prev) => prev.filter((l) => l.uid !== uid))
+                if (selectedLayerUid === uid) setSelectedLayerUid(null)
+              }}
               onClearSide={(side) =>
                 setLayers((prev) => prev.filter((l) => !(l.side === side && l.layerType !== 'ADDON')))
               }
               onResetAll={() => {
                 setLayers([])
                 setDisclaimerAccepted(false)
+                setSelectedLayerUid(null)
                 setActiveSide('FRONT')
               }}
               onOpenCustomUpload={() => setCustomUploadOpen(true)}
+              onOpenCustomText={() => setCustomTextOpen(true)}
               onJumpToAddons={activeProduct.config.addonsEnabled && addons.length > 0 ? handleJumpToAddons : undefined}
               onOpenZoomModal={() => setZoomPreviewOpen(true)}
               customUploadEnabled={Boolean(activeProduct.config.customUploadEnabled)}
             />
 
             {/* Mobile-only Scrollable Action Buttons cleanly placed under preview */}
-            <div className="md:hidden grid grid-cols-2 gap-2 mt-2.5">
+            <div className="md:hidden grid grid-cols-3 gap-1.5 mt-2.5">
               {activeProduct.config.addonsEnabled && addons.length > 0 && (
                 <button
                   type="button"
                   onClick={handleJumpToAddons}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-primary/50 bg-primary/10 text-primary text-xs font-semibold whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1 px-2 py-2 border border-primary/50 bg-primary/10 text-primary text-[11px] font-semibold whitespace-nowrap"
                 >
-                  <Sparkles size={13} className="shrink-0" />
-                  <span>Logos &amp; Sleeves</span>
+                  <Sparkles size={12} className="shrink-0" />
+                  <span>Logos</span>
                 </button>
               )}
               {activeProduct.config.customUploadEnabled && (
                 <button
                   type="button"
                   onClick={() => setCustomUploadOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-border bg-card text-foreground text-xs font-semibold whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1 px-2 py-2 border border-border bg-card text-foreground text-[11px] font-semibold whitespace-nowrap"
                 >
-                  <Upload size={13} className="shrink-0" />
-                  <span>Upload Art</span>
+                  <Upload size={12} className="shrink-0" />
+                  <span>Upload</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setCustomTextOpen(true)}
+                className="inline-flex items-center justify-center gap-1 px-2 py-2 border border-border bg-card text-foreground text-[11px] font-semibold whitespace-nowrap"
+              >
+                <Type size={12} className="shrink-0" />
+                <span>Add Text</span>
+              </button>
             </div>
           </div>
 
@@ -1073,6 +1237,16 @@ export function BuilderWorkspace() {
         onApplyUpload={handleApplyCustomUpload}
       />
 
+      {/* Custom Text / Name & Number Modal */}
+      <CustomTextModal
+        open={customTextOpen}
+        onOpenChange={setCustomTextOpen}
+        activeSide={activeSide}
+        textPrice={activeProduct.config.customTextPrice ?? 49}
+        garmentHexColor={activeColor?.hexCode || '#0B0B0B'}
+        onApplyText={handleApplyCustomText}
+      />
+
       {/* In-Place Large Front & Back Live Preview Modal (preserves scroll position on mobile) */}
       <CustomTshirtPreviewModal
         open={zoomPreviewOpen}
@@ -1083,17 +1257,25 @@ export function BuilderWorkspace() {
         }`.trim()}
         frontImage={currentFrontMockup}
         backImage={currentBackMockup}
-        layers={layers.map((l) => ({
-          label: l.title,
-          side: l.side,
-          placementKey: l.placementKey,
-          previewUrl: l.previewUrl,
-          normX: l.normX,
-          normY: l.normY,
-          normWidth: l.normWidth,
-          normHeight: l.normHeight,
-          rotationDeg: l.rotationDeg,
-        }))}
+        layers={layers.map((l) => {
+          const spec = quote?.layerPrintSpecs?.find(
+            (s) => s.placementKey === l.placementKey && s.side === l.side && s.layerType === l.layerType
+          )
+          return {
+            label: l.title,
+            side: l.side,
+            placementKey: l.placementKey,
+            previewUrl: l.previewUrl,
+            normX: l.normX,
+            normY: l.normY,
+            normWidth: l.normWidth,
+            normHeight: l.normHeight,
+            rotationDeg: l.rotationDeg,
+            physicalInches: spec
+              ? `${spec.physicalWidthInches}" × ${spec.physicalHeightInches}" · ${spec.physicalWidthCm} × ${spec.physicalHeightCm} cm`
+              : undefined,
+          }
+        })}
       />
     </div>
   )

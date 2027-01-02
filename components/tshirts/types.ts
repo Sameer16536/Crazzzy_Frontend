@@ -75,6 +75,8 @@ export interface BuilderConfig {
   allowSameZoneMultiple: boolean
   customUploadEnabled: boolean
   customUploadPrice: number
+  customLogoUploadPrice?: number
+  customTextPrice?: number
   addonsEnabled: boolean
   maxUploadSizeMb: number
   minDpiWarning: number
@@ -185,9 +187,37 @@ export interface CustomUploadResponse {
   warnings: UploadWarning[]
 }
 
+export interface CustomTextSpec {
+  mode: 'TEXT' | 'NAME_NUMBER'
+  text: string
+  numberText?: string
+  fontFamily: string
+  fontLabel: string
+  textColor: string
+  fontWeight: 'normal' | 'bold' | '900'
+  textAlign: 'left' | 'center' | 'right'
+}
+
+export interface LayerPrintSpec {
+  placementKey: string
+  side: string
+  layerType: string
+  resolvedTitle: string
+  placementZoneName: string
+  physicalWidthInches: number
+  physicalHeightInches: number
+  physicalWidthCm: number
+  physicalHeightCm: number
+  zoneMaxWidthInches: number
+  zoneMaxHeightInches: number
+  scalePercent: number
+  offsetXInches: number
+  offsetYInches: number
+}
+
 export interface CanvasLayer {
   uid: string
-  layerType: 'DESIGN' | 'ADDON' | 'CUSTOM_UPLOAD'
+  layerType: 'DESIGN' | 'ADDON' | 'CUSTOM_UPLOAD' | 'CUSTOM_TEXT'
   title: string
   previewUrl: string
   designId?: number
@@ -204,6 +234,7 @@ export interface CanvasLayer {
   price?: number
   warnings?: UploadWarning[]
   originalFilename?: string
+  metadata?: Record<string, any> | null
 }
 
 export interface QuoteResult {
@@ -217,4 +248,5 @@ export interface QuoteResult {
   addonsTotal: number
   customUploadsTotal: number
   breakdown: { label: string; type: string; amount: number }[]
+  layerPrintSpecs?: LayerPrintSpec[]
 }

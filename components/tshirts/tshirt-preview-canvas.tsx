@@ -2,9 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Konva from 'konva'
-import { RotateCcw, Upload, X, Sparkles, Maximize2, Loader2 } from 'lucide-react'
+import { RotateCcw, Upload, X, Sparkles, Maximize2, Loader2, Type, Crosshair } from 'lucide-react'
 import type { CanvasLayer, PrintZone } from './types'
 import { resolveImageUrl } from '@/lib/catalog/catalog-context'
+
+function resolveLayerUrl(src?: string | null): string {
+  if (!src) return ''
+  if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('/mockups/')) {
+    return src
+  }
+  return resolveImageUrl(src) || src
+}
 
 interface TshirtPreviewCanvasProps {
   mockupUrl: string | null
@@ -14,10 +22,20 @@ interface TshirtPreviewCanvasProps {
   onSwitchSide: (side: 'FRONT' | 'BACK') => void
   layers: CanvasLayer[]
   activePrintZones: PrintZone[]
+  selectedLayerUid: string | null
+  onSelectLayer: (uid: string | null) => void
+  onUpdateLayerRect: (
+    uid: string,
+    normX: number,
+    normY: number,
+    normWidth: number,
+    normHeight: number
+  ) => void
   onRemoveLayer: (uid: string) => void
   onClearSide: (side: 'FRONT' | 'BACK') => void
   onResetAll: () => void
   onOpenCustomUpload?: () => void
+  onOpenCustomText?: () => void
   onJumpToAddons?: () => void
   onOpenZoomModal?: () => void
   customUploadEnabled: boolean
@@ -47,10 +65,14 @@ export function TshirtPreviewCanvas({
   onSwitchSide,
   layers,
   activePrintZones,
+  selectedLayerUid,
+  onSelectLayer,
+  onUpdateLayerRect,
   onRemoveLayer,
   onClearSide,
   onResetAll,
   onOpenCustomUpload,
+  onOpenCustomText,
   onJumpToAddons,
   onOpenZoomModal,
   customUploadEnabled,
@@ -126,7 +148,8 @@ export function TshirtPreviewCanvas({
   useEffect(() => {
     const urls = new Set<string>([resolvedShirtSrc])
     for (const l of sideLayers) {
-      if (l.previewUrl) urls.add(resolveImageUrl(l.previewUrl))
+      const u = resolveLayerUrl(l.previewUrl)
+      if (u) urls.add(u)
     }
 
     setIsLoadingShirt(!imageCacheRef.current.has(resolvedShirtSrc))
@@ -239,17 +262,20 @@ export function TshirtPreviewCanvas({
     }
     stage.add(baseLayer)
 
-    // Layer 2: Fixed, proportional artwork layers synced to logical 3:4 mockup bounds
-    const artLayer = new Konva.Layer(sharedTransform)
+    // Layer 2: Interactive, zone-clamped artwork & text layers synced to logical 3:4 mockup bounds
+    const artLayer = new Konva.Layer({ ...sharedTransform, listening: true })
     const priority: Record<CanvasLayer['layerType'], number> = {
       DESIGN: 1,
       CUSTOM_UPLOAD: 2,
-      ADDON: 3,
+      CUSTOM_TEXT: 3,
+      ADDON: 4,
     }
     const ordered = [...sideLayers].sort((a, b) => priority[a.layerType] - priority[b.layerType])
+    let selectedKonvaNode: Konva.Image | null = null
+    let selectedKonvaZone: PrintZone | undefined = undefined
 
     for (const layer of ordered) {
-      const url = layer.previewUrl ? resolveImageUrl(layer.previewUrl) : null
+      const url = resolveLayerUrl(layer.previewUrl)
       const imgEl = url ? imageCacheRef.current.get(url) : null
       const boxX = layer.normX * W
       const boxY = layer.normY * logicalH
@@ -264,6 +290,7 @@ export function TshirtPreviewCanvas({
             offsetX: boxW / 2,
             offsetY: boxH / 2,
             rotation: layer.rotationDeg || 0,
+            listening: false,
           })
           group.add(
             new Konva.Rect({
@@ -302,24 +329,143 @@ export function TshirtPreviewCanvas({
       const drawX = boxX + (boxW - drawW) / 2
       const drawY = boxY + (boxH - drawH) / 2
 
-      artLayer.add(
-        new Konva.Image({
-          image: imgEl,
-          x: drawX + drawW / 2,
-          y: drawY + drawH / 2,
-          offsetX: drawW / 2,
-          offsetY: drawH / 2,
-          width: drawW,
-          height: drawH,
-          rotation: layer.rotationDeg || 0,
-          opacity: 0.95,
+      const zone = activePrintZones.find((z) => z.placementKey === layer.placementKey)
+      const isSleeve = layer.placementKey === 'left_sleeve' || layer.placementKey === 'right_sleeve'
+      const isResizable = !isSleeve && Boolean(zone)
+      const isSelected = layer.uid === selectedLayerUid
+
+      const imgNode = new Konva.Image({
+        image: imgEl,
+        x: drawX + drawW / 2,
+        y: drawY + drawH / 2,
+        offsetX: drawW / 2,
+        offsetY: drawH / 2,
+        width: drawW,
+        height: drawH,
+        rotation: layer.rotationDeg || 0,
+        opacity: 0.96,
+        listening: isResizable,
+        draggable: isResizable && isSelected,
+        dragBoundFunc:
+          zone && isResizable
+            ? (absPos) => {
+                const inv = artLayer.getAbsoluteTransform().copy().invert()
+                const local = inv.point(absPos)
+                const minCx = zone.normX * W + drawW / 2
+                const maxCx = (zone.normX + zone.normWidth) * W - drawW / 2
+                const minCy = zone.normY * logicalH + drawH / 2
+                const maxCy = (zone.normY + zone.normHeight) * logicalH - drawH / 2
+                const clampedLocal = {
+                  x: Math.max(minCx, Math.min(maxCx, local.x)),
+                  y: Math.max(minCy, Math.min(maxCy, local.y)),
+                }
+                return artLayer.getAbsoluteTransform().point(clampedLocal)
+              }
+            : undefined,
+      })
+
+      if (isResizable && zone) {
+        imgNode.on('click tap', (evt) => {
+          evt.cancelBubble = true
+          onSelectLayer(layer.uid)
         })
-      )
+
+        imgNode.on('dragend', () => {
+          const left = imgNode.x() - drawW / 2
+          const top = imgNode.y() - drawH / 2
+          const clampedX = Math.max(
+            zone.normX,
+            Math.min(zone.normX + zone.normWidth - drawW / W, left / W)
+          )
+          const clampedY = Math.max(
+            zone.normY,
+            Math.min(zone.normY + zone.normHeight - drawH / logicalH, top / logicalH)
+          )
+          onUpdateLayerRect(layer.uid, clampedX, clampedY, drawW / W, drawH / logicalH)
+        })
+
+        imgNode.on('transformend', () => {
+          const sx = imgNode.scaleX()
+          const sy = imgNode.scaleY()
+          const avgScale = (sx + sy) / 2
+          let nextW = Math.max(zone.normWidth * 0.2, (drawW * avgScale) / W)
+          let nextH = Math.max(zone.normHeight * 0.12, (drawH * avgScale) / logicalH)
+          // Clamp proportionally if either side exceeds the zone
+          if (nextW > zone.normWidth) {
+            const k = zone.normWidth / nextW
+            nextW *= k
+            nextH *= k
+          }
+          if (nextH > zone.normHeight) {
+            const k = zone.normHeight / nextH
+            nextW *= k
+            nextH *= k
+          }
+          const left = imgNode.x() - (nextW * W) / 2
+          const top = imgNode.y() - (nextH * logicalH) / 2
+          const clampedX = Math.max(zone.normX, Math.min(zone.normX + zone.normWidth - nextW, left / W))
+          const clampedY = Math.max(
+            zone.normY,
+            Math.min(zone.normY + zone.normHeight - nextH, top / logicalH)
+          )
+          imgNode.scaleX(1)
+          imgNode.scaleY(1)
+          onUpdateLayerRect(layer.uid, clampedX, clampedY, nextW, nextH)
+        })
+
+        if (isSelected) {
+          selectedKonvaNode = imgNode
+          selectedKonvaZone = zone
+        }
+      }
+
+      artLayer.add(imgNode)
+    }
+
+    if (selectedKonvaNode && selectedKonvaZone) {
+      const z = selectedKonvaZone
+      const tr = new Konva.Transformer({
+        nodes: [selectedKonvaNode],
+        enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+        rotateEnabled: false,
+        keepRatio: true,
+        borderStroke: '#eab308',
+        borderStrokeWidth: 1.5,
+        borderDash: [4, 3],
+        anchorStroke: '#eab308',
+        anchorFill: '#111111',
+        anchorSize: 9,
+        padding: 2,
+        boundBoxFunc: (oldBox, newBox) => {
+          const minDim = 24
+          const maxBoxW = z.normWidth * W * STAGE_CROP_ZOOM
+          const maxBoxH = z.normHeight * logicalH * STAGE_CROP_ZOOM
+          if (
+            newBox.width < minDim ||
+            newBox.height < minDim ||
+            newBox.width > maxBoxW + 2 ||
+            newBox.height > maxBoxH + 2
+          ) {
+            return oldBox
+          }
+          return newBox
+        },
+      })
+      artLayer.add(tr)
     }
 
     stage.add(artLayer)
     stage.draw()
-  }, [stageSize, resolvedShirtSrc, sideLayers, loadedTick, mainZone, showGuide])
+  }, [
+    stageSize,
+    resolvedShirtSrc,
+    sideLayers,
+    loadedTick,
+    mainZone,
+    showGuide,
+    selectedLayerUid,
+    activePrintZones,
+  ])
 
   useEffect(() => {
     return () => {
@@ -375,13 +521,13 @@ export function TshirtPreviewCanvas({
       </div>
 
       {/* Desktop/Tablet Action Strip (kept inside scrollable panel on mobile so top stays clean) */}
-      {(onJumpToAddons || (customUploadEnabled && onOpenCustomUpload)) && (
-        <div className="hidden md:grid grid-cols-2 gap-2">
+      {(onJumpToAddons || (customUploadEnabled && onOpenCustomUpload) || onOpenCustomText) && (
+        <div className="hidden md:grid grid-cols-3 gap-2">
           {onJumpToAddons && (
             <button
               type="button"
               onClick={onJumpToAddons}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 border border-primary/50 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 border border-primary/50 bg-primary/10 text-primary hover:bg-primary/20 text-[11px] font-semibold transition-colors whitespace-nowrap"
             >
               <Sparkles size={13} className="shrink-0" />
               <span>Logos &amp; Sleeves</span>
@@ -391,10 +537,20 @@ export function TshirtPreviewCanvas({
             <button
               type="button"
               onClick={onOpenCustomUpload}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 border border-border hover:border-primary text-foreground hover:text-primary text-xs font-semibold transition-colors bg-card whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 border border-border hover:border-primary text-foreground hover:text-primary text-[11px] font-semibold transition-colors bg-card whitespace-nowrap"
             >
               <Upload size={13} className="shrink-0" />
               <span>Upload Art</span>
+            </button>
+          )}
+          {onOpenCustomText && (
+            <button
+              type="button"
+              onClick={onOpenCustomText}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 border border-border hover:border-primary text-foreground hover:text-primary text-[11px] font-semibold transition-colors bg-card whitespace-nowrap"
+            >
+              <Type size={13} className="shrink-0" />
+              <span>Add Text</span>
             </button>
           )}
         </div>
@@ -494,6 +650,154 @@ export function TshirtPreviewCanvas({
           )}
         </div>
       </div>
+
+      {/* Vistaprint-style Safe-Zone Resize & Physical Print Readout for active layer */}
+      {(() => {
+        const resizableOnSide = sideLayers.filter(
+          (l) => l.placementKey !== 'left_sleeve' && l.placementKey !== 'right_sleeve'
+        )
+        const editLayer =
+          resizableOnSide.find((l) => l.uid === selectedLayerUid) || resizableOnSide[0] || null
+        const editZone = editLayer
+          ? activePrintZones.find((z) => z.placementKey === editLayer.placementKey)
+          : null
+        if (!editLayer || !editZone) return null
+
+        const fitFactor = Math.min(
+          editZone.normWidth / Math.max(0.01, editLayer.normWidth),
+          editZone.normHeight / Math.max(0.01, editLayer.normHeight)
+        )
+        const currentScalePct = Math.max(
+          20,
+          Math.min(100, Math.round((1 / Math.max(0.01, fitFactor)) * 100))
+        )
+        const physWIn = Number(
+          (editZone.maxWidthInches * (editLayer.normWidth / editZone.normWidth)).toFixed(1)
+        )
+        const physHIn = Number(
+          (editZone.maxHeightInches * (editLayer.normHeight / editZone.normHeight)).toFixed(1)
+        )
+        const physWCm = (physWIn * 2.54).toFixed(1)
+        const physHCm = (physHIn * 2.54).toFixed(1)
+
+        const applyScalePct = (pct: number) => {
+          const clampedPct = Math.max(25, Math.min(100, pct))
+          const nextW = editLayer.normWidth * fitFactor * (clampedPct / 100)
+          const nextH = editLayer.normHeight * fitFactor * (clampedPct / 100)
+          const cx = editLayer.normX + editLayer.normWidth / 2
+          const cy = editLayer.normY + editLayer.normHeight / 2
+          const nextX = Math.max(
+            editZone.normX,
+            Math.min(editZone.normX + editZone.normWidth - nextW, cx - nextW / 2)
+          )
+          const nextY = Math.max(
+            editZone.normY,
+            Math.min(editZone.normY + editZone.normHeight - nextH, cy - nextH / 2)
+          )
+          onSelectLayer(editLayer.uid)
+          onUpdateLayerRect(editLayer.uid, nextX, nextY, nextW, nextH)
+        }
+
+        const handleCenter = () => {
+          const nextX = editZone.normX + (editZone.normWidth - editLayer.normWidth) / 2
+          const nextY = editZone.normY + (editZone.normHeight - editLayer.normHeight) / 2
+          onSelectLayer(editLayer.uid)
+          onUpdateLayerRect(editLayer.uid, nextX, nextY, editLayer.normWidth, editLayer.normHeight)
+        }
+
+        return (
+          <div className="p-2.5 sm:p-3 border border-border bg-card space-y-2 text-xs">
+            {resizableOnSide.length > 1 && (
+              <div className="flex flex-wrap gap-1">
+                {resizableOnSide.map((l) => (
+                  <button
+                    key={l.uid}
+                    type="button"
+                    onClick={() => onSelectLayer(l.uid)}
+                    className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border truncate max-w-[140px] ${
+                      editLayer.uid === l.uid
+                        ? 'border-primary bg-primary/15 text-primary'
+                        : 'border-border bg-background text-muted-foreground'
+                    }`}
+                  >
+                    {l.title}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                  Print Size ({editZone.name})
+                </span>
+                <span className="font-mono font-bold text-primary text-[11px]">
+                  {physWIn}&Prime; &times; {physHIn}&Prime;{' '}
+                  <span className="text-muted-foreground font-normal">
+                    ({physWCm} &times; {physHCm} cm)
+                  </span>
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCenter}
+                  title="Snap to center"
+                  className="px-2 py-1 border border-border hover:border-primary bg-background text-[10px] font-bold uppercase inline-flex items-center gap-1"
+                >
+                  <Crosshair size={11} />
+                  Center
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRemoveLayer(editLayer.uid)}
+                  title="Remove layer"
+                  className="p-1 border border-border hover:border-destructive text-muted-foreground hover:text-destructive bg-background"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={25}
+                max={100}
+                value={currentScalePct}
+                onChange={(e) => applyScalePct(Number(e.target.value))}
+                aria-label="Resize artwork within safe print zone"
+                className="flex-1 accent-primary h-1.5 cursor-pointer"
+              />
+              <span className="font-mono text-[10px] text-muted-foreground w-8 text-right">
+                {currentScalePct}%
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1">
+              {[
+                { label: 'S', pct: 45 },
+                { label: 'M', pct: 65 },
+                { label: 'L', pct: 85 },
+                { label: 'Max', pct: 100 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => applyScalePct(preset.pct)}
+                  className={`py-1 border text-[10px] font-bold uppercase ${
+                    Math.abs(currentScalePct - preset.pct) <= 5
+                      ? 'border-primary bg-primary/15 text-primary'
+                      : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Prominent +₹100 Two-Side Print Prompt */}
       {frontMainLayer && !backMainLayer && activeSide === 'FRONT' && (

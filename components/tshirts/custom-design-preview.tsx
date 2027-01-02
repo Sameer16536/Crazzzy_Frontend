@@ -62,7 +62,10 @@ function LayeredShirtView({
   bordered = true,
 }: LayeredShirtViewProps) {
   const sideLayers = layers.filter((l) => l.side === side)
-  const resolvedMockup = resolveImageUrl(mockupUrl) || mockupUrl
+  const resolvedMockup =
+    mockupUrl.startsWith('data:') || mockupUrl.startsWith('/mockups/')
+      ? mockupUrl
+      : resolveImageUrl(mockupUrl) || mockupUrl
 
   return (
     <div
@@ -89,7 +92,11 @@ function LayeredShirtView({
         />
         {sideLayers.map((layer, idx) => {
           const rawSrc = layer.previewUrl || layer.thumbnailUrl
-          const artSrc = rawSrc ? resolveImageUrl(rawSrc) || rawSrc : ''
+          const artSrc = !rawSrc
+            ? ''
+            : rawSrc.startsWith('data:') || rawSrc.startsWith('blob:')
+            ? rawSrc
+            : resolveImageUrl(rawSrc) || rawSrc
           if (!artSrc) return null
           const fallback =
             FALLBACK_ZONES[layer.placementKey] ||

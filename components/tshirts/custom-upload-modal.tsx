@@ -42,7 +42,9 @@ export function CustomUploadModal({
   onApplyUpload,
 }: CustomUploadModalProps) {
   const fileRef = useRef<HTMLInputElement>(null)
-  const [uploadSide, setUploadSide] = useState<'FRONT' | 'BACK'>(activeSide)
+  const [uploadTarget, setUploadTarget] = useState<'front_centre' | 'back_centre' | 'left_chest'>(
+    activeSide === 'BACK' ? 'back_centre' : 'front_centre'
+  )
   const [uploading, setUploading] = useState(false)
   const [uploadResult, setUploadResult] = useState<CustomUploadResponse | null>(null)
   const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
@@ -50,12 +52,13 @@ export function CustomUploadModal({
 
   useEffect(() => {
     if (open) {
-      setUploadSide(activeSide)
+      setUploadTarget(activeSide === 'BACK' ? 'back_centre' : 'front_centre')
       setErrorMsg(null)
     }
   }, [open, activeSide])
 
-  const targetPlacementKey = uploadSide === 'BACK' ? 'back_centre' : 'front_centre'
+  const targetPlacementKey = uploadTarget
+  const logoFee = Number(config.customLogoUploadPrice ?? 70)
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -112,24 +115,30 @@ export function CustomUploadModal({
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Freedom to choose Front or Back directly inside modal */}
+          {/* Freedom to choose Front Centre, Back Centre, or Left Chest Logo */}
           <div className="space-y-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
               Apply Custom Artwork To
             </span>
-            <div className="grid grid-cols-2 gap-2">
-              {(['FRONT', 'BACK'] as const).map((side) => (
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { key: 'front_centre', label: 'Front' },
+                  { key: 'back_centre', label: 'Back' },
+                  { key: 'left_chest', label: `Logo (+₹${logoFee})` },
+                ] as const
+              ).map((opt) => (
                 <button
-                  key={side}
+                  key={opt.key}
                   type="button"
-                  onClick={() => setUploadSide(side)}
-                  className={`py-2 px-3 border text-xs font-bold uppercase tracking-wider transition-all ${
-                    uploadSide === side
+                  onClick={() => setUploadTarget(opt.key)}
+                  className={`py-2 px-2 border text-[11px] font-bold uppercase tracking-wider transition-all ${
+                    uploadTarget === opt.key
                       ? 'bg-primary text-primary-foreground border-primary'
                       : 'bg-card text-muted-foreground border-border hover:text-foreground'
                   }`}
                 >
-                  {side} {side === 'BACK' ? '(₹999 w/ Front)' : ''}
+                  {opt.label}
                 </button>
               ))}
             </div>
@@ -158,7 +167,12 @@ export function CustomUploadModal({
                   Tap to upload PNG (transparent recommended) or JPG
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Max {config.maxUploadSizeMb} MB · Automatically fitted to the {uploadSide.toLowerCase()} print area
+                  Max {config.maxUploadSizeMb} MB · Automatically fitted to{' '}
+                  {uploadTarget === 'left_chest'
+                    ? 'Left Chest logo area'
+                    : uploadTarget === 'back_centre'
+                    ? 'Back print area'
+                    : 'Front print area'}
                 </p>
               </div>
             )}
@@ -236,10 +250,15 @@ export function CustomUploadModal({
             type="button"
             disabled={!uploadResult || !disclaimerAccepted}
             onClick={handleApply}
-            className="w-full py-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-xs disabled:opacity-40 inline-flex items-center justify-center gap-2"
+            className="w-full py-3 bg-primary text-primary-foreground font-black uppercase tracking-widest text-xs disabled:opacity-40 inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <CheckCircle2 size={15} />
-            Apply to {uploadSide}
+            Apply to{' '}
+            {uploadTarget === 'left_chest'
+              ? `Left Chest Logo (+₹${logoFee})`
+              : uploadTarget === 'back_centre'
+              ? 'Back Centre'
+              : 'Front Centre'}
           </button>
         </div>
       </DialogContent>

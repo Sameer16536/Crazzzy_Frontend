@@ -33,10 +33,14 @@ export function AdminAddonsPricingTab({
   const [twoSidePrintFee, setTwoSidePrintFee] = useState(String(globalConfig.twoSidePrintFee ?? 100))
   const [customUploadEnabled, setCustomUploadEnabled] = useState(globalConfig.customUploadEnabled ?? true)
   const [customUploadPrice, setCustomUploadPrice] = useState(String(globalConfig.customUploadPrice ?? 0))
+  const [customLogoUploadPrice, setCustomLogoUploadPrice] = useState(
+    String(globalConfig.customLogoUploadPrice ?? 70)
+  )
+  const [customTextPrice, setCustomTextPrice] = useState(String(globalConfig.customTextPrice ?? 49))
   const [addonsEnabled, setAddonsEnabled] = useState(globalConfig.addonsEnabled ?? true)
   const [maxUploadSizeMb, setMaxUploadSizeMb] = useState(String(globalConfig.maxUploadSizeMb ?? 10))
   const [disclaimerEmail, setDisclaimerEmail] = useState(globalConfig.disclaimerEmail || 'support@crazzzy.in')
-  const [disclaimerPhone, setDisclaimerPhone] = useState(globalConfig.disclaimerPhone || '+91-9876543210')
+  const [disclaimerPhone, setDisclaimerPhone] = useState(globalConfig.disclaimerPhone || '+91-9987355267')
 
   // Create add-on modal
   const fileRef = useRef<HTMLInputElement>(null)
@@ -126,6 +130,8 @@ export function AdminAddonsPricingTab({
         twoSidePrintFee: Number(twoSidePrintFee),
         customUploadEnabled,
         customUploadPrice: Number(customUploadPrice),
+        customLogoUploadPrice: Number(customLogoUploadPrice),
+        customTextPrice: Number(customTextPrice),
         addonsEnabled,
         maxUploadSizeMb: Number(maxUploadSizeMb),
         disclaimerEmail: disclaimerEmail.trim(),
@@ -209,7 +215,33 @@ export function AdminAddonsPricingTab({
               className="w-full px-3 py-2 rounded-lg bg-background border border-border"
             />
             <span className="text-[11px] text-muted-foreground block">
-              Extra fee when customer uploads their own PNG/JPG (0 = included).
+              Extra fee for Front/Back custom PNG/JPG upload (0 = included).
+            </span>
+          </label>
+
+          <label className="space-y-1">
+            <span className="font-semibold text-muted-foreground">Custom Left-Chest Logo Upload (₹)</span>
+            <input
+              type="number"
+              value={customLogoUploadPrice}
+              onChange={(e) => setCustomLogoUploadPrice(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+            />
+            <span className="text-[11px] text-muted-foreground block">
+              Fee when customer uploads their own logo onto Left Chest (+₹70 default).
+            </span>
+          </label>
+
+          <label className="space-y-1">
+            <span className="font-semibold text-muted-foreground">Custom Text / Name &amp; Number (₹)</span>
+            <input
+              type="number"
+              value={customTextPrice}
+              onChange={(e) => setCustomTextPrice(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-background border border-border"
+            />
+            <span className="text-[11px] text-muted-foreground block">
+              Per text / jersey Name &amp; Number block (set 0 to include free).
             </span>
           </label>
 

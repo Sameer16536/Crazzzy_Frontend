@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useMemo } from 'react'
+import { useState, useRef, useMemo, useEffect } from 'react'
 import Image from 'next/image'
 import { Plus, Upload, Save, Loader2, Trash2, Check, ChevronDown } from 'lucide-react'
 import { api } from '@/lib/api-client'
@@ -43,6 +43,33 @@ export function AdminCatalogSetupTab({
   const [newSize, setNewSize] = useState({ name: '', code: '', chestInches: '42', lengthInches: '27' })
 
   const activeProd = products.find((p) => p.id === selectedProdId) || products[0]
+  const [basePriceInput, setBasePriceInput] = useState(String(activeProd?.price ?? 899))
+  const [savingBasePrice, setSavingBasePrice] = useState(false)
+
+  useEffect(() => {
+    if (activeProd?.price !== undefined) {
+      setBasePriceInput(String(activeProd.price))
+    }
+  }, [activeProd?.id, activeProd?.price])
+
+  const handleSaveBasePrice = async () => {
+    if (!activeProd) return
+    const parsed = Number(basePriceInput)
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      toast.error('Enter a valid base price')
+      return
+    }
+    setSavingBasePrice(true)
+    try {
+      await api.put(`/admin/builder/products/${activeProd.id}`, { price: parsed })
+      toast.success(`Updated ${activeProd.title} base price to ₹${parsed}`)
+      await onRefresh()
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update price')
+    } finally {
+      setSavingBasePrice(false)
+    }
+  }
 
   const enabledColorIds = useMemo(() => {
     if (!activeProd) return new Set<number>()
@@ -213,14 +240,45 @@ export function AdminCatalogSetupTab({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="px-3.5 py-2 rounded-lg border border-border bg-background hover:border-primary text-xs font-semibold inline-flex items-center gap-1.5"
-        >
-          <Plus size={14} /> New T-Shirt Fit
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="px-3.5 py-2 rounded-lg border border-border bg-background hover:border-primary text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Plus size={14} /> New T-Shirt Fit
+          </button>
+        </div>
+
+      {activeProd && (
+        <div className="bg-card border border-border rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">
+              {activeProd.title} — 1-Side Base Price (₹)
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Applies to 1-side print. Adding a 2nd side automatically adds the configured 2-side fee.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min={1}
+              value={basePriceInput}
+              onChange={(e) => setBasePriceInput(e.target.value)}
+              className="w-28 px-3 py-2 rounded-lg bg-background border border-border text-xs font-mono font-bold"
+            />
+            <button
+              type="button"
+              disabled={savingBasePrice}
+              onClick={handleSaveBasePrice}
+              className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              {savingBasePrice ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+              Update Price
+            </button>
+          </div>
+        </div>
+      )}
 
       {activeProd && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

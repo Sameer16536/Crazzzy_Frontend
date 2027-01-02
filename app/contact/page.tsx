@@ -7,7 +7,7 @@
 
 import { Navbar } from '@/components/navbar'
 import { motion } from 'framer-motion'
-import { Mail, MapPin, MessageSquare, Send } from 'lucide-react'
+import { Mail, MapPin, MessageSquare, Phone, Send } from 'lucide-react'
 import Link from 'next/link'
 
 export default function ContactPage() {
@@ -48,6 +48,18 @@ export default function ContactPage() {
                 <h3 className="font-bold text-foreground mb-1">Email Us</h3>
                 <a href="mailto:storecrazzzy@gmail.com" className="text-muted-foreground hover:text-primary transition-colors">
                   storecrazzzy@gmail.com
+                </a>
+              </div>
+            </div>
+
+            <div className="flex gap-4 items-start">
+              <div className="p-3 bg-primary/10 rounded-xl">
+                <Phone size={22} className="text-primary" />
+              </div>
+              <div>
+                <h3 className="font-bold text-foreground mb-1">Support Phone / WhatsApp</h3>
+                <a href="tel:+919987355267" className="text-muted-foreground hover:text-primary transition-colors font-mono">
+                  +91 99873 55267
                 </a>
               </div>
             </div>
